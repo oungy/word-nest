@@ -26,7 +26,7 @@
     <string name="backup_title">备份与恢复</string>
     <string name="backup_export">导出学习备份</string>
     <string name="backup_import">选择备份并预览</string>
-    <string name="backup_warning">明文 JSON 包含词书、学习记录、个人笔记、词本和阅读文章，请妥善保管。聊天、API Key 和本机偏好不导出。新备份需用 1.0.2 或更高版本恢复。</string>
+    <string name="backup_warning">明文 JSON 包含词书、学习与复习记录、个人笔记、词本和阅读文章，请妥善保管。聊天、API Key 和本机偏好不导出。新备份需用 1.0.4 或更高版本恢复。</string>
     <string name="backup_preview">恢复预览</string>
     <string name="backup_day">备份时间 %1$s</string>
     <string name="backup_books">%1$d 本词书 · %2$d 个词条 · 已学 %3$d</string>

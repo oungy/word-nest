@@ -26,7 +26,7 @@
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_export">Export a backup</string>
     <string name="backup_import">Review a backup</string>
-    <string name="backup_warning">Plain JSON includes word lists, study history, notes, notebooks and reading. Keep it private. Chats, API keys and device settings stay here. New backups require WordNest 1.0.2 or later.</string>
+    <string name="backup_warning">Plain JSON includes word lists, study and review history, notes, notebooks and reading. Keep it private. Chats, API keys and device settings stay here. New backups require WordNest 1.0.4 or later.</string>
     <string name="backup_preview">Restore preview</string>
     <string name="backup_day">Saved %1$s</string>
     <string name="backup_books">Books %1$d · Entries %2$d · Learned %3$d</string>

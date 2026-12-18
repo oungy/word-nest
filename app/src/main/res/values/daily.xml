@@ -7,7 +7,7 @@
     <string name="today_books">Study books</string>
     <string name="today_goal">Daily goal</string>
     <string name="today_none">No book selected</string>
-    <string name="now_reviewed">Reviewed today · %1$d</string>
+    <string name="now_reviewed">Reviewed · %1$d</string>
     <string name="history_week">Last 7 days</string>
     <string name="week_total">Answers · %1$d</string>
     <string name="activity_label">%1$s · Answers %2$d</string>
@@ -35,7 +35,7 @@
     <string name="usage_tip">Usage</string>
     <string name="collocations">Phrases</string>
     <string name="uk_us">UK %1$s   US %2$s</string>
-    <string name="end_review">All due words reviewed.</string>
+    <string name="end_review">All caught up for today</string>
     <string name="try_another">Try again</string>
     <string name="source_today">Today’s words</string>
     <string name="empty_source">No matching words here. Try another list or search.</string>

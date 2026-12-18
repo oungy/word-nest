@@ -118,6 +118,29 @@ class LearningJourneyTest {
         return Rect().also { node(label)!!.getBoundsInScreen(it) }
     }
 
+    private fun tap(box: Rect) {
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
+                box.exactCenterX(), box.exactCenterY(), 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+        }
+    }
+
+    // API 26 can keep a stale dialog as the active accessibility window after dismissal.
+    private fun withDialogWindows(check: () -> Unit) {
+        val prior = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = prior or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            check()
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = prior }
+        }
+    }
+
     private fun back() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
 
     @Test fun restAndReenterAllowsTheSecondAndThirdWordWithoutAnotherReminder() = exercise { db ->
@@ -152,6 +175,111 @@ class LearningJourneyTest {
         back()
         clickText("继续学习")
         find("deadline")
+    }
+
+    @Test fun exampleCanBeHiddenButItsEffectSurvivesExitAndReveal() = exercise(goal = 2) { db ->
+        clickText("开始学习")
+        clickText("看例句提示")
+        find("借助提示，明天再练")
+        clickText("收起例句提示")
+        clickText("查看释义")
+        find("记得")
+        back()
+        clickText("开始学习")
+        find("借助提示，明天再练")
+        find("记得")
+        assertNull(node("查看释义"))
+        clickText("记得")
+        find("deadline")
+        back()
+        find("明天预计 1 词")
+        val date = LocalDate.now()
+        val data = runBlocking { StudyRepository(db, context.assets).dashboard(date) }
+        assertEquals(1, data.newCompleted)
+        val choice = runBlocking { db.studyDao().evidence(date.toEpochDay(), "New", data.todayIds.single())!! }
+        assertTrue(choice.hinted)
+        assertEquals("Remembered", choice.choice)
+    }
+
+    @Test fun scheduleIsReadOnlyAndKeyboardFocusReturnsWhenDismissed() =
+        exercise(dark = true, review = true, goal = 3) { db ->
+            withDialogWindows {
+                clickText("复习安排")
+                find("未来 7 天")
+                find("明天")
+                find("模糊")
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+                waitFor("schedule focus restored") { button("复习安排")?.isFocused == true }
+            }
+            // On a scrolled phone the link "复习安排" may be visible before the title "复习".
+            clickText("还剩 3 词")
+            clickText("查看释义")
+            clickText("模糊")
+            find("1 / 3")
+            back()
+            find("还剩 2 词")
+            clickText("还剩 2 词")
+            find("1 / 3")
+            clickText("查看释义")
+            back()
+            clickText("还剩 2 词")
+            find("忘记")
+            assertNull(node("查看释义"))
+            val state = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+            assertEquals(1, state.reviewedToday)
+            assertEquals(2, state.dueCount)
+        }
+
+    @Test fun englishFirstRatingGuideAndOptionalPracticeLeaveScheduleAlone() =
+        exercise(language = "en", goal = 1) { db ->
+            clickText("Start learning")
+            clickText("Show meaning")
+            find("Unsure means")
+            clickText("Know")
+            clickText("Take a break")
+            withDialogWindows {
+                clickText("Review schedule")
+                find("Next 7 days")
+                back()
+                waitFor("sheet closed") { node("Review schedule") != null && node("Next 7 days") == null }
+                clickText("Spelling practice")
+            }
+            find("Check")
+            back()
+            val state = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+            assertEquals(1, state.newCompleted)
+            assertEquals(0, state.tomorrowCount)
+            assertEquals(0, state.reviewedToday)
+        }
+
+    @Test fun correctSpellingAfterAReviewCannotEraseTodaysMiss() = exercise(review = true) { db ->
+        clickText("还剩 1 词")
+        clickText("查看释义")
+        clickText("忘记")
+        find("今天已复习完")
+        find("明天预计 1 词")
+        val date = LocalDate.now()
+        val repo = StudyRepository(db, context.assets)
+        val before = runBlocking { repo.dashboard(date) }
+        val id = before.todayIds.single()
+        val state = runBlocking { db.studyDao().reviewState(id) }
+        clickText("拼写加练")
+        find("输入英文拼写")
+        waitFor("spelling input") { nodes().any { it.isEditable } }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "schedule")
+        }
+        assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+        clickText("核对拼写")
+        find("拼写正确")
+        clickText("结束练习")
+        find("答对 1 / 1 词")
+        clickText("返回今日")
+        find("今天已复习 1 词")
+        find("明天预计 1 词")
+        assertEquals(before, runBlocking { repo.dashboard(date) })
+        assertEquals(state, runBlocking { db.studyDao().reviewState(id) })
+        assertEquals(listOf("Forgot", "Forgot"), runBlocking { db.studyDao().eventsFor(id).map { it.rating } })
     }
 
     private fun assertRatingButtonsAreNeutral() {
@@ -390,7 +518,7 @@ class LearningJourneyTest {
         clickText("收藏为生词")
         find("取消收藏")
         back()
-        clickText("词本")
+        tap(location("词本"))
         clickText("生词")
         clickText("schedule")
         find("我的笔记", timeoutMillis = 60_000)
@@ -479,13 +607,7 @@ class LearningJourneyTest {
         assertReachable("选择词书")
         assertReachable("导入词表")
         // A touch can open the dialog before the first hardware key (Escape).
-        val trigger = location("选择词书")
-        val now = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
-                trigger.exactCenterX(), trigger.exactCenterY(), 0)
-            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
-        }
+        tap(location("选择词书"))
         find("完成 · 1")
         val originalFlags = automation.serviceInfo.flags
         try {

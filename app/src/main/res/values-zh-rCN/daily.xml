@@ -35,7 +35,7 @@
     <string name="usage_tip">用法提示</string>
     <string name="collocations">常用搭配</string>
     <string name="uk_us">英 %1$s   美 %2$s</string>
-    <string name="end_review">到期的词已经复习完了。</string>
+    <string name="end_review">今天已复习完</string>
     <string name="try_another">再练一次</string>
     <string name="source_today">今日词汇</string>
     <string name="empty_source">这里还没有匹配的词，试试切换范围或搜索。</string>

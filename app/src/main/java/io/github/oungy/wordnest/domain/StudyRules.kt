@@ -2,8 +2,9 @@ package io.github.oungy.wordnest.domain
 
 internal enum class Rating { Forgot, Unsure, Remembered }
 
-internal const val ReviewRuleVersion = 1
+internal const val LegacyRuleVersion = 1
 
+// Fixed version 1 intervals are kept only as a reference for pre-1.0.4 records.
 internal fun reviewInterval(rating: Rating, previousDays: Int?): Int = when (rating) {
     Rating.Forgot -> 1
     Rating.Unsure -> 2

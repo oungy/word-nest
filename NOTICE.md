@@ -20,4 +20,32 @@ WordNest 原创程序代码遵循 [MIT 许可证](LICENSE)，© 2026 oungy and W
 
 拾词选取词头、英美音标、双语义项、两条例句及译文、搭配、词族、近反义词与用法提醒。按难度重新编排为六份 TSV 并生成本地检索索引，重新设计字段位置与分隔符。首义和首条例句用于回忆，附加义项与例句在拓展区展示。原内容由 AI 生成，未逐条人工审校。等级是估计值，材料与雅思主办方无关。未引入上游插画、音频、图标、界面代码或模型。
 
-代码与内容声明也随安装包分发，位于 `assets/legal/`。官方版本发布在 [WordNest Releases](https://github.com/oungy/WordNest/releases)。
+代码与内容声明也随安装包分发，位于 `assets/legal/`。官方版本发布在 [WordNest Releases](https://github.com/oungy/word-nest/releases)。
+
+## 跨日复习
+
+自 1.0.4 起，拾词用 Kotlin 实现 [FSRS-6](https://github.com/open-spaced-repetition/awesome-fsrs/wiki/The-Algorithm#fsrs-6) 的跨日部分。计算公式和默认参数参考 Open Spaced Repetition 的 [py-fsrs 6.3.0](https://pypi.org/project/fsrs/6.3.0/)，测试使用该版生成对照数据。首答、例句提示、次日复习和掌握条件由拾词定义。安装包不含 Python 运行时。
+
+```text
+MIT License
+
+Copyright (c) 2022 Open Spaced Repetition
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```

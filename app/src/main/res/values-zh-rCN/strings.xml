@@ -25,7 +25,7 @@
     <string name="review_title">复习</string>
     <string name="no_reviews_due">暂无到期词汇</string>
     <plurals name="reviews_due">
-        <item quantity="other">%d 个词待复习</item>
+        <item quantity="other">还剩 %d 词</item>
     </plurals>
     <string name="daily_goal">每日新词目标</string>
     <string name="daily_goal_input">新词数量</string>

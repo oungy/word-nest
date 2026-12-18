@@ -34,8 +34,7 @@ import kotlinx.coroutines.launch
 internal data class ExerciseSession(
     val mode: StudyMode,
     val day: LocalDate,
-    val reviewTotal: Int = 0,
-    val reviewed: Int = 0,
+    val resumedRevealedId: String? = null,
     val offerBreak: Boolean = false,
 )
 
@@ -171,12 +170,22 @@ internal class StudyViewModel(
             StudyMode.New -> dashboard.nextNewWord != null
             StudyMode.Review -> dashboard.nextDueWord != null
         }
-        val reviewTotal = if (mode == StudyMode.Review) dashboard.dueCount else 0
+        val revealed = dashboard.pendingRecalls.firstOrNull { it.mode == mode.name && it.revealed }
         mutableState.update {
             // Back can close the break screen while a new card is being read.
-            val next = if (available && it.session === previous) ExerciseSession(mode, day, reviewTotal) else null
+            val next = if (available && it.session === previous) ExerciseSession(mode, day, revealed?.wordId) else null
             it.copy(dashboard = dashboard, session = next)
         }
+    }
+
+    fun markCard(wordId: String, hint: Boolean) = runAction(StudyError.Save) {
+        val session = state.value.session ?: return@runAction
+        if (session.offerBreak) return@runAction
+        val dashboard = state.value.dashboard ?: return@runAction
+        val cards = repository.markCard(session.day, session.mode, wordId, hint)
+        val today = LocalDate.now()
+        publish(if (cards == null || today != session.day) repository.dashboard(today)
+            else dashboard.copy(pendingRecalls = cards))
     }
 
     fun rate(wordId: String, rating: Rating) = runAction(StudyError.Save) {
@@ -195,7 +204,6 @@ internal class StudyViewModel(
         mutableState.update {
             val next = when {
                 !result.accepted || it.session !== session -> it.session
-                session.mode == StudyMode.Review -> session.copy(reviewed = session.reviewed + 1)
                 result.offerBreak -> session.copy(offerBreak = true)
                 else -> session
             }

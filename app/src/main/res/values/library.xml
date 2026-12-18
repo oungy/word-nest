@@ -8,13 +8,13 @@
     <string name="library_mastered">Mastered</string>
     <string name="library_all">All words</string>
     <string name="library_empty_saved">Save a word from its details to find it here.</string>
-    <string name="library_empty_mistaken">Words marked Forgot will appear here.</string>
+    <string name="library_empty_mistaken">Words you missed or recalled with a hint appear here after you rate them.</string>
     <string name="library_empty_learned">Complete a new word to see it here.</string>
-    <string name="library_empty_mastered">No words have reached the mastery interval yet.</string>
+    <string name="library_empty_mastered">No words have met the mastery criteria yet.</string>
     <string name="library_empty_all">Your local dictionary is empty.</string>
     <string name="library_empty_practice">No past mistakes currently need practice.</string>
     <string name="library_needs_practice">Only show words that still need practice</string>
-    <string name="library_mastery_rule">Words appear here when their review interval reaches 14 days.</string>
+    <string name="library_mastery_rule">Recall a word unaided on two consecutive reviews on different days, with Know on the latest review and an interval of at least 14 days. Previously mastered words are reassessed at their next review.</string>
     <string name="library_notebooks">My notebooks</string>
     <string name="library_empty_notebooks">Create a notebook to collect words together.</string>
     <string name="library_create">Create notebook</string>

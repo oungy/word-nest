@@ -2,6 +2,7 @@ package io.github.oungy.wordnest.data.local.study
 
 import androidx.room.withTransaction
 import io.github.oungy.wordnest.domain.Rating
+import io.github.oungy.wordnest.domain.learning.MasteryDays
 import io.github.oungy.wordnest.domain.library.NotebookRules
 import java.util.UUID
 
@@ -16,7 +17,7 @@ internal class LibraryRepository(private val database: StudyDatabase) {
 
     suspend fun snapshot(): LibrarySnapshot = database.withTransaction {
         LibrarySnapshot(
-            words = dao.words(Rating.Forgot.name, Rating.Unsure.name, masteryDays = 14),
+            words = dao.words(Rating.Forgot.name, Rating.Unsure.name, masteryDays = MasteryDays),
             notebooks = dao.notebooks(),
             memberships = dao.memberships(),
         )

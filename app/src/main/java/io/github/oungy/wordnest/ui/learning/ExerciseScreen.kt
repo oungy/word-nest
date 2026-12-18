@@ -44,12 +44,13 @@ internal fun ExerciseScreen(
     onBack: () -> Unit,
     onAsk: (StudyWord) -> Unit,
     onChooseBooks: () -> Unit,
+    onPractice: () -> Unit,
 ) {
     val review = session.mode == StudyMode.Review
-    val completed = if (review) session.reviewed else dashboard.newCompleted
-    val total = if (review) session.reviewTotal else dashboard.dailyLimit
+    val completed = if (review) dashboard.reviewedToday else dashboard.newCompleted
+    val total = if (review) completed + dashboard.dueCount else dashboard.dailyLimit
     if (word == null) {
-        ExerciseSummary(modifier, session, dashboard, busy, error, onBack, onChooseBooks, study::start)
+        ExerciseSummary(modifier, session, dashboard, busy, error, onBack, onChooseBooks, onPractice, study::start)
         return
     }
 
@@ -61,7 +62,15 @@ internal fun ExerciseScreen(
     val mainFocus = remember { FocusRequester() }
     val askFocus = remember { FocusRequester() }
     val scroll = rememberScrollState()
-    var revealed by rememberSaveable { mutableStateOf(false) }
+    val pending = dashboard.attempt(session.mode, word.id)
+    val revealed = pending?.revealed == true
+    val hinted = pending?.hinted == true
+    val note = when {
+        hinted -> R.string.recall_assisted
+        revealed && word.id == session.resumedRevealedId -> R.string.recall_resumed
+        revealed && dashboard.showRatingGuide -> R.string.recall_guide
+        else -> null
+    }
     var played by rememberSaveable { mutableStateOf(false) }
     var returningFromAsk by rememberSaveable { mutableStateOf(false) }
     var focused by remember(revealed) { mutableStateOf(false) }
@@ -89,6 +98,7 @@ internal fun ExerciseScreen(
 
     BoxWithConstraints(modifier) {
         val compact = maxHeight < 390.dp
+        val inlineNote = compact || (tightLayout() && (!hinted || maxHeight < 520.dp))
         val side = if (maxWidth < 360.dp) 12.dp else 20.dp
         Column(Modifier.fillMaxSize().padding(horizontal = side)) {
             Row(
@@ -124,15 +134,17 @@ internal fun ExerciseScreen(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 StudyStatus(error)
-                WordCard(word, revealed, busy, speech)
+                if (inlineNote && note != null) RecallNote(note)
+                WordCard(word, revealed, hinted, busy, speech) { study.markCard(word.id, hint = true) }
                 if (revealed && (word.phrases.isNotBlank() || word.tip.isNotBlank() || word.reference.isNotEmpty())) {
                     Tile { Usage(word, speech) }
                 }
             }
+            if (!inlineNote && note != null) RecallNote(note)
             ExerciseActions(
                 revealed = revealed, review = review, compact = compact, busy = busy, asking = tutor.busy,
                 mainFocus = mainFocus, askFocus = askFocus,
-                reveal = { revealed = true },
+                reveal = { study.markCard(word.id, hint = false) },
                 rate = { rating ->
                     speech?.stop()
                     study.rate(word.id, rating)
@@ -147,11 +159,24 @@ internal fun ExerciseScreen(
 }
 
 @Composable
-private fun WordCard(word: StudyWord, revealed: Boolean, busy: Boolean, speech: OfflinePronunciation?) {
+private fun RecallNote(note: Int) {
+    Text(
+        stringResource(note),
+        Modifier.fillMaxWidth().padding(bottom = 8.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+@Composable
+private fun WordCard(
+    word: StudyWord, revealed: Boolean, hinted: Boolean, busy: Boolean,
+    speech: OfflinePronunciation?, onHint: () -> Unit,
+) {
     val colors = MaterialTheme.colorScheme
     val chinese = LocalConfiguration.current.locales[0]?.language == "zh"
     val hasExample = word.example.isNotBlank()
-    var hint by rememberSaveable { mutableStateOf(false) }
+    var hint by rememberSaveable(hinted) { mutableStateOf(hinted) }
     Tile(inset = if (tightLayout()) 16.dp else 22.dp, gap = 14.dp) {
         Column(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(9.dp)) {
@@ -177,7 +202,13 @@ private fun WordCard(word: StudyWord, revealed: Boolean, busy: Boolean, speech: 
                 textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
             if (hasExample) {
                 StudyButton(stringResource(if (hint) R.string.hide_example_hint else R.string.show_example_hint),
-                    { if (hint && speech?.playing == SpeechPart.Example) speech.stop(); hint = !hint },
+                    {
+                        if (!hinted) onHint()
+                        else {
+                            if (hint && speech?.playing == SpeechPart.Example) speech.stop()
+                            hint = !hint
+                        }
+                    },
                     Modifier.fillMaxWidth(), enabled = !busy, primary = false, icon = Glyph.Read)
             }
         }

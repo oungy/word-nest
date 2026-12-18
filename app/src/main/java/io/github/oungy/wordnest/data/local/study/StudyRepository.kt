@@ -3,9 +3,13 @@ package io.github.oungy.wordnest.data.local.study
 import android.content.res.AssetManager
 import androidx.room.withTransaction
 import io.github.oungy.wordnest.domain.Rating
-import io.github.oungy.wordnest.domain.ReviewRuleVersion
+import io.github.oungy.wordnest.domain.LegacyRuleVersion
 import io.github.oungy.wordnest.domain.afterBook
-import io.github.oungy.wordnest.domain.reviewInterval
+import io.github.oungy.wordnest.domain.learning.FsrsRuleVersion
+import io.github.oungy.wordnest.domain.learning.GradedRecall
+import io.github.oungy.wordnest.domain.learning.MasteryDays
+import io.github.oungy.wordnest.domain.learning.Memory
+import io.github.oungy.wordnest.domain.learning.ReviewScheduler
 import io.github.oungy.wordnest.domain.selectNewWords
 import io.github.oungy.wordnest.domain.planBookOrder
 import java.time.Instant
@@ -31,9 +35,19 @@ internal data class StudyDashboard(
     val nextNewWord: StudyWord?,
     val nextDueCard: DueCard?,
     val dueCount: Int,
+    val overdueCount: Int,
+    val upcoming: List<Int>,
+    val showRatingGuide: Boolean,
+    val practiceActivity: ActivityDay?,
+    val pendingRecalls: List<PendingRecall>,
     val activity: List<ActivityDay>,
     val todayIds: Set<String>,
 ) {
+    fun attempt(mode: StudyMode, wordId: String) =
+        pendingRecalls.firstOrNull { it.mode == mode.name && it.wordId == wordId }
+
+    val tomorrowCount: Int get() = upcoming.first()
+    val hasReviewSchedule: Boolean get() = dueCount > 0 || practiceActivity != null || upcoming.any { it > 0 }
     val todayActivity: ActivityDay? get() = activity.firstOrNull { it.day == day.toEpochDay() }
     val reviewedToday: Int get() = todayActivity?.reviews ?: 0
     val nextDueWord: StudyWord? get() = nextDueCard?.word
@@ -140,18 +154,64 @@ internal class StudyRepository(
         }
     }
 
+    private suspend fun expectedId(date: Long, mode: StudyMode): String? = when (mode) {
+        StudyMode.New -> dao.nextNewWord(date)?.id
+        StudyMode.Review -> dao.nextDueId(date)
+    }
+
+    // Persist before displaying the cue or definition. Hiding a cue later cannot erase its use.
+    // Return just the active cards on success. Revealing an answer never changes book or review totals.
+    suspend fun markCard(day: LocalDate, mode: StudyMode, wordId: String, hint: Boolean): List<PendingRecall>? =
+        database.withTransaction {
+            val date = day.toEpochDay()
+            if (currentDay() != day || expectedId(date, mode) != wordId) return@withTransaction null
+            val pending = dao.pending(date).firstOrNull { it.mode == mode.name && it.wordId == wordId }
+                ?: PendingRecall(date, mode.name, wordId)
+            if (!pending.revealed) {
+                dao.savePending(if (hint) pending.copy(hinted = true) else pending.copy(revealed = true))
+            }
+            dao.pending(date)
+        }
+
+    private suspend fun legacyMemory(wordId: String, day: Long): Memory? {
+        val history = dao.eventsFor(wordId)
+        // Read old signals only for this card. No bulk rewrite and no assumed dates
+        // for a partial legacy history. Uncertain v1 events never grant mastery.
+        if (history.firstOrNull()?.mode != StudyMode.New.name ||
+            history.last().day >= day || history.zipWithNext().any { (a, b) -> a.day >= b.day }) return null
+        return ReviewScheduler.replay(history.map { it.day to Rating.valueOf(it.rating) })
+    }
+
+    private suspend fun grade(
+        date: Long, mode: StudyMode, id: String, choice: Rating, hinted: Boolean,
+    ): GradedRecall {
+        if (mode == StudyMode.New) return ReviewScheduler.grade(date, choice, hinted, isNew = true)
+        val state = checkNotNull(dao.reviewState(id))
+        val legacy = state.ruleVersion == LegacyRuleVersion
+        val saved = if (legacy) null else checkNotNull(dao.memory(id))
+        val memory = if (legacy) legacyMemory(id, date) else saved?.asMemory()
+        return ReviewScheduler.grade(
+            date, choice, hinted, isNew = false, previous = memory,
+            priorSuccesses = saved?.successes ?: 0,
+            previouslyMastered = saved?.mastered ?: (state.intervalDays >= MasteryDays),
+        )
+    }
+
     suspend fun rate(day: LocalDate, mode: StudyMode, wordId: String, rating: Rating): StudyAnswer =
         database.withTransaction {
             val actual = currentDay()
             if (day != actual) return@withTransaction StudyAnswer(false, readDashboard(actual))
             val date = day.toEpochDay()
-            val due = if (mode == StudyMode.Review) dao.nextDueCard(date) else null
-            val expectedWord = if (mode == StudyMode.New) dao.nextNewWord(date) else due?.word
-            if (expectedWord?.id != wordId) return@withTransaction StudyAnswer(false, readDashboard(day))
-
-            val interval = reviewInterval(rating, due?.intervalDays)
-            dao.insertEvent(LearningEvent(date, mode.name, wordId, rating.name, Instant.now().toEpochMilli()))
-            dao.saveReviewState(ReviewState(wordId, date + interval, interval, ReviewRuleVersion))
+            if (expectedId(date, mode) != wordId) return@withTransaction StudyAnswer(false, readDashboard(day))
+            val hinted = dao.pending(date).any { it.mode == mode.name && it.wordId == wordId && it.hinted }
+            val result = grade(date, mode, wordId, rating, hinted)
+            val effective = result.effective.name
+            dao.insertEvent(LearningEvent(date, mode.name, wordId, effective, Instant.now().toEpochMilli()))
+            dao.insertEvidence(RecallEvidence(date, mode.name, wordId, rating.name, hinted))
+            dao.saveReviewState(ReviewState(wordId, result.dueDay, result.intervalDays, FsrsRuleVersion))
+            dao.saveMemory(ReviewMemory(wordId, date, result.memory.stability, result.memory.difficulty,
+                effective, result.successes, result.mastered))
+            dao.clearPending(date, mode.name, wordId)
 
             val reached = mode == StudyMode.New && dao.newCount(date) == goal() &&
                 dao.markGoalReached(DailyGoalNotice(date)) != -1L
@@ -182,6 +242,14 @@ internal class StudyRepository(
             extra != null -> dao.lastBook(date) == null && selected.singleOrNull() != extra.packId
             else -> original.toSet() != selected.toSet()
         }
+        if (day == currentDay()) dao.discardStalePrompts(date)
+        val reviews = dao.reviewCounts(date)
+        val schedule = dao.scheduledDays(date + 1, date + 7).associate { it.day to it.total }
+        val activity = dao.activity(date - 6, date)
+        // Only suggest earlier words on a quiet day. Never manufacture a formal review.
+        val practice = activity.lastOrNull()?.takeIf { it.day == date } ?: if (reviews.due == 0) {
+            activity.lastOrNull() ?: dao.lastActivityBefore(date)
+        } else null
         return StudyDashboard(
             day = day,
             packs = dao.packProgress(),
@@ -202,8 +270,13 @@ internal class StudyRepository(
             newCompleted = progress.completed,
             nextNewWord = next,
             nextDueCard = dao.nextDueCard(date),
-            dueCount = dao.dueCount(date),
-            activity = dao.activity(date - 6, date),
+            dueCount = reviews.due,
+            overdueCount = reviews.overdue,
+            upcoming = List(7) { schedule[date + it + 1] ?: 0 },
+            showRatingGuide = dao.needsRatingGuide(),
+            practiceActivity = practice,
+            pendingRecalls = dao.pending(date),
+            activity = activity,
             todayIds = dao.todayIds(date).toSet(),
         )
     }

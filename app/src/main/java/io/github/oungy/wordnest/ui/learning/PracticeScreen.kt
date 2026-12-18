@@ -19,8 +19,8 @@ import io.github.oungy.wordnest.ui.theme.ControlShape
 import java.time.LocalDate
 
 @Composable
-internal fun PracticeScreen(modifier: Modifier, study: StudyViewModel, close: () -> Unit) {
-    val day = rememberSaveable { LocalDate.now().toEpochDay() }
+internal fun PracticeScreen(modifier: Modifier, study: StudyViewModel, fromDay: Long?, close: () -> Unit) {
+    val day = rememberSaveable { fromDay ?: LocalDate.now().toEpochDay() }
     var list by remember { mutableStateOf<List<StudyWord>?>(null) }
     var failed by remember { mutableStateOf(false) }
     LaunchedEffect(day) {
@@ -56,7 +56,8 @@ internal fun PracticeScreen(modifier: Modifier, study: StudyViewModel, close: ()
                     if (correct) score++
                     checked = true
                 }
-                Caption(stringResource(R.string.practice_hint))
+                Caption(stringResource(if (day == LocalDate.now().toEpochDay()) R.string.practice_hint
+                    else R.string.practice_recent_hint))
                 Tile {
                     Caption((index + 1).toString() + " / " + words.size)
                     Text(word.definitionForLocale(), style = MaterialTheme.typography.headlineSmall)

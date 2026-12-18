@@ -55,11 +55,13 @@ internal interface LibraryDao {
         )
         SELECT w.id, w.spelling, w.definition, w.chineseDefinition,
                s.wordId IS NOT NULL AS saved, COALESCE(h.mistaken, 0) AS mistaken,
-               h.wordId IS NOT NULL AS learned, COALESCE(r.intervalDays >= :masteryDays, 0) AS mastered,
+               h.wordId IS NOT NULL AS learned,
+               COALESCE(m.mastered, r.ruleVersion = 1 AND r.intervalDays >= :masteryDays, 0) AS mastered,
                COALESCE(h.mistaken AND recent.rating IN (:forgot, :unsure), 0) AS needsPractice
         FROM study_words w
         LEFT JOIN saved_words s ON s.wordId = w.id
         LEFT JOIN review_states r ON r.wordId = w.id
+        LEFT JOIN review_memory m ON m.wordId = w.id
         LEFT JOIN history h ON h.wordId = w.id
         LEFT JOIN learning_events AS recent ON recent.rowid = h.lastAnswer
         WHERE w.id NOT IN $HiddenWordIds

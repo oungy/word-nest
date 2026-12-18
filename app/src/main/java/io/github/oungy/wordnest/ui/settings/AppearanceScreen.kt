@@ -183,7 +183,7 @@ internal fun CreditsScreen(modifier: Modifier, onBack: () -> Unit) {
             Line()
             Text(stringResource(R.string.code_license), style = MaterialTheme.typography.titleMedium)
             SelectionContainer {
-                Text("https://github.com/oungy/WordNest", style = MaterialTheme.typography.bodySmall,
+                Text("https://github.com/oungy/word-nest", style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary)
             }
         }
@@ -199,6 +199,8 @@ internal fun CreditsScreen(modifier: Modifier, onBack: () -> Unit) {
             Line()
             Caption(stringResource(R.string.credit_local))
             Caption(stringResource(R.string.credit_user))
+            Line()
+            Caption(stringResource(R.string.review_credits))
         }
     }
 }

@@ -131,8 +131,8 @@ internal fun WordNestNavHost(
         val target = returnFocus ?: return@LaunchedEffect
         if (windowFocused && !state.busy && showNav && panel == null && tab == Destination.Today && dashboard != null) {
             val exists = when (target) {
-                TodayAction.Review -> dashboard.dueCount > 0
-                TodayAction.Practice -> dashboard.activity.any { it.day == dashboard.day.toEpochDay() }
+                TodayAction.Review -> dashboard.hasReviewSchedule
+                TodayAction.Practice -> dashboard.practiceActivity != null
                 else -> true
             }
             focus.getValue(if (exists) target else TodayAction.Books).requestFocus()
@@ -216,7 +216,7 @@ internal fun WordNestNavHost(
                                 }
                             }
                             asking -> ChatScreen(width, study, { open(SettingsPage.Service) }, { asking = false })
-                            practice -> PracticeScreen(page, study, ::endPractice)
+                            practice -> PracticeScreen(page, study, dashboard?.practiceActivity?.day, ::endPractice)
                             session != null && dashboard != null -> {
                                 val reviewing = session.mode == StudyMode.Review
                                 val word = when {
@@ -231,6 +231,10 @@ internal fun WordNestNavHost(
                                         session = session, word = word, dashboard = dashboard,
                                         busy = state.busy, error = state.error, speech = speech, study = study,
                                         onBack = ::endSession, onAsk = { ask(wordContext(listOf(it))) },
+                                        onPractice = {
+                                            endSession()
+                                            practice = true
+                                        },
                                         onChooseBooks = {
                                             endSession()
                                             panel = TodayAction.Learn

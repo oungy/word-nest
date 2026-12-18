@@ -25,8 +25,8 @@
     <string name="review_title">Review</string>
     <string name="no_reviews_due">No words due for review</string>
     <plurals name="reviews_due">
-        <item quantity="one">%d word due</item>
-        <item quantity="other">%d words due</item>
+        <item quantity="one">%d word left</item>
+        <item quantity="other">%d words left</item>
     </plurals>
     <string name="daily_goal">Daily new-word goal</string>
     <string name="daily_goal_input">New words</string>

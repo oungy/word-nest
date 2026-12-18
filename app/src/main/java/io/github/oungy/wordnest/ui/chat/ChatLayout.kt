@@ -8,6 +8,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
@@ -82,6 +83,10 @@ internal fun ChatComposer(
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val colors = MaterialTheme.colorScheme
+    // Android 8 can transfer focus to a newly attached editor as the previous page
+    // disappears, even in touch mode. Skip this initial focus search only.
+    var acceptsFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { acceptsFocus = true }
     val active = state.operation == Operation.Chat
     val compact = tightLayout()
     if (state.busy && !active) Caption(stringResource(R.string.ai_in_progress))
@@ -89,7 +94,7 @@ internal fun ChatComposer(
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
             value = question, onValueChange = tutor::setQuestion,
-            modifier = Modifier.weight(1f).onPreviewKeyEvent {
+            modifier = Modifier.weight(1f).focusProperties { canFocus = acceptsFocus }.onPreviewKeyEvent {
                 if (it.key != Key.Escape) return@onPreviewKeyEvent false
                 if (it.type == KeyEventType.KeyDown) keyboard?.hide()
                 true

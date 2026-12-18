@@ -8,13 +8,13 @@
     <string name="library_mastered">已掌握</string>
     <string name="library_all">全部单词</string>
     <string name="library_empty_saved">在单词详情中收藏后，可以在这里找到它。</string>
-    <string name="library_empty_mistaken">评为「忘记」的词会出现在这里。</string>
+    <string name="library_empty_mistaken">没想起或用过例句提示的词，会在评分后出现在这里。</string>
     <string name="library_empty_learned">完成新词学习后，可以在这里找到它。</string>
-    <string name="library_empty_mastered">还没有词达到掌握所需的复习间隔。</string>
+    <string name="library_empty_mastered">还没有词达到掌握条件。</string>
     <string name="library_empty_all">本地词库暂无词条。</string>
     <string name="library_empty_practice">错词中暂无待巩固的词。</string>
     <string name="library_needs_practice">只看当前待巩固</string>
-    <string name="library_mastery_rule">复习间隔达到 14 天的词会出现在这里。</string>
+    <string name="library_mastery_rule">连续两次在不同日期独立想对，最近一次选「记得」且间隔达到 14 天，就会列入已掌握。旧版已掌握的词保留到下次复习再判断。</string>
     <string name="library_notebooks">我的词本</string>
     <string name="library_empty_notebooks">新建一个词本，就可以把相关单词放在一起。</string>
     <string name="library_create">新建词本</string>

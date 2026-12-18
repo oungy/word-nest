@@ -146,7 +146,8 @@ class PersonalDataTest {
         assertNull(reviewing.nextDueWord)
         assertEquals(6, reviewing.activity.last().reviews)
         assertEquals(6, study.dashboard(tomorrow.plusDays(3)).dueCount)
-        assertEquals(3, study.dashboard(tomorrow.plusDays(3)).nextDueCard?.intervalDays)
+        assertEquals(0, study.dashboard(tomorrow.plusDays(1)).dueCount)
+        assertEquals(2, study.dashboard(tomorrow.plusDays(2)).nextDueCard?.intervalDays)
     }
 
     private fun pack(version: Int, content: String) =
@@ -267,7 +268,7 @@ class PersonalDataTest {
         assertTrue(runCatching { repo.restore(file, preview) }.isFailure)
         assertEquals(original, library.snapshot())
         assertTrue(runCatching {
-            repo.preview(raw.replace("\"version\":3", "\"version\":9").byteInputStream(), file)
+            repo.preview(raw.replace("\"version\":4", "\"version\":9").byteInputStream(), file)
         }.exceptionOrNull() is IncompatibleBackup)
         assertTrue(runCatching { repo.preview(raw.dropLast(20).byteInputStream(), file) }.isFailure)
         file.writeText(raw)

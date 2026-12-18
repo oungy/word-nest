@@ -44,7 +44,7 @@ class CatalogUpgradeTest {
         val bytes = ByteArrayOutputStream()
         backups.export(file) { bytes }
         val raw = bytes.toString("UTF-8")
-        assertTrue(raw.contains("\"version\":3"))
+        assertTrue(raw.contains("\"version\":4"))
         val preview = backups.preview(raw.byteInputStream(), file)
         assertEquals(0, preview.books)
         backups.restore(file, preview)
@@ -86,7 +86,7 @@ class CatalogUpgradeTest {
         assertEquals(0, preview.words)
         assertEquals(1, preview.articles)
         assertEquals(article, db.journal().article(article.id))
-        assertTrue(runCatching { backups.preview(raw.replace("\"version\":3", "\"version\":2").byteInputStream(), file) }.isFailure)
+        assertTrue(runCatching { backups.preview(raw.replace("\"version\":4", "\"version\":2").byteInputStream(), file) }.isFailure)
         assertTrue(runCatching { backups.preview(raw.replace("\"notebooks\":[],", "").byteInputStream(), file) }.isFailure)
     }
 
@@ -131,6 +131,18 @@ class CatalogUpgradeTest {
             }
         }
         return json.put("sha256", sum.digest().joinToString("") { "%02x".format(it) }).toString()
+    }
+
+    @Test fun formatThreeRestoresBeforeFirstScheduledReview() = runBlocking {
+        val v3 = alteredBackup(3) {}
+        val preview = backups.preview(v3.byteInputStream(), file)
+        backups.restore(file, preview)
+        val legacy = db.studyDao().reviewState("postpone-verb")!!
+        assertEquals(1, legacy.ruleVersion)
+        assertEquals(101L, legacy.dueDay)
+        assertNull(db.studyDao().memory(legacy.wordId))
+        assertEquals(1, study.dashboard(day).tomorrowCount)
+        assertEquals(1, study.dashboard(day).newCompleted)
     }
 
     @Test fun validDigestCannotAuthorizeAnEmptyReplacementOrBrokenReference() = runBlocking {

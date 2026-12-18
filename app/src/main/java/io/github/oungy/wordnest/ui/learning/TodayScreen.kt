@@ -43,8 +43,13 @@ internal fun TodayScreen(
 ) {
     val dashboard = state.dashboard
     val locale = LocalConfiguration.current.locales[0]
-    val format = remember(locale) {
-        DateTimeFormatter.ofPattern(if (locale.language == "zh") "M月d日  EEEE" else "EEEE, MMMM d", locale)
+    val tight = tightLayout()
+    val format = remember(locale, tight) {
+        DateTimeFormatter.ofPattern(when {
+            locale.language == "zh" -> "M月d日  EEEE"
+            tight -> "EEE, MMM d"
+            else -> "EEEE, MMMM d"
+        }, locale)
     }
     fun request(action: TodayAction) = Modifier.focusRequester(focus.getValue(action))
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -61,7 +66,7 @@ internal fun TodayScreen(
         val catalog = rememberBooks(dashboard).associateBy { it.id }
         val books = dashboard.selectedPackIds.mapNotNull { catalog[it] }
         fun shortBookName(id: String) = catalog[id]?.let { it.level ?: it.title }.orEmpty()
-        val activity = dashboard.todayActivity
+        val activity = dashboard.practiceActivity
         LearnPanel(dashboard, catalog.values, books.isEmpty(), request(TodayAction.Learn), !state.busy) {
             onAction(TodayAction.Learn)
         }
@@ -73,21 +78,7 @@ internal fun TodayScreen(
             Notice(if (next.isEmpty()) stringResource(R.string.plan_cleared, remaining)
                 else stringResource(R.string.plan_changed, remaining, next.joinToString(separator)))
         }
-        val due = dashboard.dueCount
-        val reviewed = dashboard.reviewedToday
-        Tile(inset = 0.dp, gap = 0.dp) {
-            ActionRow(
-                title = stringResource(R.string.review_title),
-                onClick = { onAction(TodayAction.Review) }, modifier = request(TodayAction.Review),
-                icon = Glyph.Review,
-                detail = when {
-                    due > 0 -> pluralStringResource(R.plurals.reviews_due, due, due)
-                    reviewed > 0 -> stringResource(R.string.now_reviewed, reviewed)
-                    else -> stringResource(R.string.no_reviews_due)
-                },
-                enabled = due > 0 && !state.busy,
-            )
-        }
+        ReviewPanel(dashboard, request(TodayAction.Review), !state.busy) { onAction(TodayAction.Review) }
         Tile(inset = 0.dp, gap = 0.dp) {
             CurrentBooks(books, request(TodayAction.Books), !state.busy) { onAction(TodayAction.Books) }
             Line()
@@ -101,7 +92,8 @@ internal fun TodayScreen(
         Tile(inset = 0.dp, gap = 0.dp) {
             if (activity != null) {
                 ActionRow(stringResource(R.string.practice), { onAction(TodayAction.Practice) }, request(TodayAction.Practice),
-                    icon = Glyph.Pen, value = numberOfWords(minOf(activity.total, 20)))
+                    icon = Glyph.Pen, value = numberOfWords(minOf(activity.total, 20)),
+                    detail = if (dashboard.todayActivity == null) stringResource(R.string.practice_recent) else null)
                 Line()
             }
             ActionRow(stringResource(R.string.today_reading), { onAction(TodayAction.Reading) },

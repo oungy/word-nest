@@ -1,0 +1,22 @@
+<resources>
+    <string name="recall_assisted">Hint used · Review tomorrow</string>
+    <string name="recall_resumed">Rate what you recalled before you saw the meaning.</string>
+    <string name="recall_guide">Unsure means you recalled it on your own, with effort.</string>
+    <string name="practice_recent">From your last session</string>
+    <string name="practice_recent_hint">Up to 20 words from your last day of study. Your review dates stay the same.</string>
+    <string name="review_schedule">Review schedule</string>
+    <string name="review_week">Next 7 days</string>
+    <string name="review_tomorrow">Tomorrow</string>
+    <string name="review_forecast">Due tomorrow · %1$d</string>
+    <string name="review_overdue">Overdue · %1$d</string>
+    <plurals name="review_day_count">
+        <item quantity="one">%1$s · %2$d word scheduled</item>
+        <item quantity="other">%1$s · %2$d words scheduled</item>
+    </plurals>
+    <string name="review_forecast_note">Only words already scheduled for each day are shown. Counts update as you study.</string>
+    <string name="review_order">Overdue words come first. For the same due date, harder words come first. Pause and resume at any time.</string>
+    <string name="review_recall_title">How do I rate a word?</string>
+    <string name="review_recall">Recall the meaning before revealing it. Choose Know for a clear answer, Unsure for a correct answer that took effort, or Don’t know or Forgot if you needed the answer.</string>
+    <string name="review_timing">New words marked Unsure, missed words and words with hints return tomorrow. Familiar new words come back later. Review dates adapt to your answers.</string>
+    <string name="review_credits">Review scheduling uses FSRS-6 with py-fsrs 6.3.0 by Open Spaced Repetition as the reference (MIT license).</string>
+</resources>

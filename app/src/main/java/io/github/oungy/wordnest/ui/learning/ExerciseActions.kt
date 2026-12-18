@@ -90,7 +90,8 @@ internal fun ExerciseActions(
 @Composable
 internal fun ExerciseSummary(
     modifier: Modifier, session: ExerciseSession, dashboard: StudyDashboard, busy: Boolean,
-    error: StudyError?, onBack: () -> Unit, onChooseBooks: () -> Unit, start: (StudyMode) -> Unit,
+    error: StudyError?, onBack: () -> Unit, onChooseBooks: () -> Unit, onPractice: () -> Unit,
+    start: (StudyMode) -> Unit,
 ) {
     val first = remember { FocusRequester() }
     val input = LocalInputModeManager.current
@@ -116,13 +117,20 @@ internal fun ExerciseSummary(
         Tile(inset = if (tight) 16.dp else 22.dp, gap = if (tight) 10.dp else 14.dp) {
             Mark(Glyph.Check, if (tight) 28.dp else 36.dp, MaterialTheme.colorScheme.primary)
             Text(title, style = if (tight) MaterialTheme.typography.titleMedium else MaterialTheme.typography.headlineSmall)
-            if (!canContinue) {
-                Caption(if (review) stringResource(R.string.now_reviewed, dashboard.reviewedToday)
-                    else stringResource(R.string.saved_today, completed))
-            }
+            if (!canContinue && !review) Caption(stringResource(R.string.saved_today, completed))
             val main = Modifier.fillMaxWidth().focusRequester(first)
             when {
-                review -> StudyButton(stringResource(R.string.back_to_today), onBack, main)
+                review -> {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Caption(stringResource(R.string.now_reviewed, dashboard.reviewedToday))
+                        Caption(tomorrowLabel(dashboard.tomorrowCount))
+                    }
+                    StudyButton(stringResource(R.string.back_to_today), onBack, main)
+                    if (dashboard.practiceActivity != null) {
+                        StudyButton(stringResource(R.string.practice), onPractice, Modifier.fillMaxWidth(),
+                            enabled = !busy, primary = false, icon = Glyph.Pen)
+                    }
+                }
                 canContinue -> {
                     StudyButton(stringResource(R.string.continue_study), { start(StudyMode.New) }, main,
                         enabled = !busy, icon = if (tight) null else Glyph.Arrow)
