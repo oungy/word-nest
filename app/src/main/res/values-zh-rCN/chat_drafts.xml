@@ -3,7 +3,7 @@
     <string name="chat_drafts_note">未发送的草稿仅在本次运行期间保留。</string>
     <string name="chat_saved">已保存的会话</string>
     <string name="chat_delete_draft">删除这份草稿？</string>
-    <string name="chat_paste_rejected">问题超过 2,000 字，本次输入未生效。请修改后再发送。</string>
+    <string name="chat_paste_rejected">超过 2,000 字，本次输入未生效。</string>
     <string name="chat_keep_original">保留原文</string>
     <string name="chat_replace_title">用示例替换草稿？</string>
     <string name="chat_replace_note">替换后会覆盖当前输入的内容，不会自动发送。</string>

@@ -127,7 +127,7 @@ internal fun ChatComposer(
         }, enabled = !state.busy && !question.rejected && question.text.isNotBlank() && state.service.ready, selected = true)
     }
     if (question.rejected) {
-        Row(Modifier.fillMaxWidth().heightIn(max = if (shortWindow) 64.dp else 120.dp)
+        Row(Modifier.fillMaxWidth().heightIn(max = if (shortWindow) 96.dp else 180.dp)
             .verticalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Caption(stringResource(R.string.chat_paste_rejected),

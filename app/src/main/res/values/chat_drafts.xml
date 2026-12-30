@@ -3,7 +3,7 @@
     <string name="chat_drafts_note">Unsent drafts are kept only while the app is running.</string>
     <string name="chat_saved">Saved chats</string>
     <string name="chat_delete_draft">Delete this draft?</string>
-    <string name="chat_paste_rejected">Over 2,000 characters. Your last edit was not applied. Edit before sending.</string>
+    <string name="chat_paste_rejected">Over 2,000 characters. Text unchanged.</string>
     <string name="chat_keep_original">Keep original</string>
     <string name="chat_replace_title">Replace this draft with the example?</string>
     <string name="chat_replace_note">The example will replace your text. Nothing will be sent automatically.</string>
