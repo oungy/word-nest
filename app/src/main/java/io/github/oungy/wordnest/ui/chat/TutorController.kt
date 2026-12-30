@@ -1,5 +1,7 @@
 package io.github.oungy.wordnest.ui.chat
 
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.room.withTransaction
 import io.github.oungy.wordnest.data.local.study.*
 import io.github.oungy.wordnest.data.remote.deepseek.*
@@ -60,13 +62,18 @@ internal class TutorController(
     private var pending: Job? = null
     private var opening: Job? = null
 
-    // Do not write an unsubmitted question to the Activity state bundle or disk.
-    private val input = MutableStateFlow("")
+    private val input = MutableStateFlow(QuestionDraft())
     val question = input.asStateFlow()
+    private val parked = MutableStateFlow<Map<String, SavedDraft>>(emptyMap())
+    val savedDrafts = parked.asStateFlow()
+    private var home: ChatPage? = null
 
     fun setQuestion(text: String) {
-        if (text.length <= 2000) input.value = text
+        editQuestion(TextFieldValue(text, TextRange(text.length)))
     }
+
+    fun editQuestion(value: TextFieldValue) = input.update { it.edit(value) }
+    fun keepQuestion() = input.update { it.copy(rejected = false) }
 
     init {
         launch(Operation.Local) {
@@ -191,37 +198,91 @@ internal class TutorController(
         data.update { it.copy(checkReply = reply.take(350)) }
     }
 
+    private fun page() = with(data.value) {
+        ChatPage(input.value.parked(), context, conversation, messages, truncated)
+    }
+
+    private fun display(next: ChatPage) {
+        input.value = next.question
+        data.update(next::display)
+    }
+
+    private fun parkDraft() {
+        val page = page()
+        val thread = page.conversation?.id
+        if (thread != null && home?.conversation?.id == thread) {
+            // An explicit history selection can reopen the main chat inside the temporary page.
+            home = page
+            return
+        }
+        if (page.question.text.isEmpty() && !page.question.rejected) return
+        val id = thread ?: UUID.randomUUID().toString()
+        val draft = SavedDraft(id, page.question, page.context, thread == null, home != null)
+        parked.update { it + (id to draft) }
+    }
+
+    fun beginTemporary(context: ContextSelection) {
+        if (data.value.busy || home != null) return
+        home = page()
+        val saved = parked.value.values.lastOrNull { it.unsent && it.temporary && it.context == context }
+        if (saved != null) parked.update { it - saved.id }
+        display(ChatPage(saved?.question ?: QuestionDraft(), context))
+    }
+
+    fun endTemporary() {
+        if (home == null || data.value.busy) return
+        parkDraft()
+        display(checkNotNull(home))
+        home = null
+    }
+
     fun newConversation(context: ContextSelection = ContextSelection(), keepDraft: Boolean = false) {
         if (data.value.busy) return
-        if (!keepDraft) input.value = ""
-        data.update { it.copy(error = null, context = context, conversation = null, messages = emptyList(), truncated = false,
-            allowSearch = false) }
+        if (!keepDraft) parkDraft()
+        display(ChatPage(if (keepDraft) input.value.parked() else QuestionDraft(), context))
+    }
+
+    fun openDraft(id: String) {
+        if (data.value.busy) return
+        val saved = parked.value[id]?.takeIf { it.unsent } ?: return
+        parkDraft()
+        parked.update { it - id }
+        display(ChatPage(saved.question, saved.context))
+    }
+
+    fun deleteDraft(id: String) {
+        if (!data.value.busy && parked.value[id]?.unsent == true) parked.update { it - id }
     }
 
     fun openThread(id: String) = launch(Operation.Local) {
         val thread = checkNotNull(journal.conversation(id))
         val messages = journal.messages(id)
-        input.value = ""
-        data.update { it.copy(conversation = thread, messages = messages, truncated = false,
-            context = ContextSelection(thread.contextLabel, thread.contextText)) }
+        parkDraft()
+        val draft = home?.takeIf { it.conversation?.id == id }?.question ?: parked.value[id]?.question
+        parked.update { it - id }
+        display(ChatPage(draft ?: QuestionDraft(), ContextSelection(thread.contextLabel, thread.contextText),
+            thread, messages))
     }
 
     fun deleteThread(id: String) = launch(Operation.Local) {
         journal.deleteConversation(id)
-        if (data.value.conversation?.id == id) {
-            input.value = ""
-            data.update { it.copy(conversation = null, messages = emptyList(), context = ContextSelection(), truncated = false,
-                allowSearch = false) }
-        }
+        parked.update { it - id }
+        if (home?.conversation?.id == id) home = ChatPage()
+        if (data.value.conversation?.id == id) display(ChatPage())
     }
 
-    fun send(input: String, chinese: Boolean, detailed: Boolean = false, retry: Boolean = false) = launch(Operation.Chat) {
+    fun send(input: String, chinese: Boolean, detailed: Boolean = false, retry: Boolean = false) {
+        if (!retry && question.value.rejected) return
+        launch(Operation.Chat) { sendQuestion(input, chinese, detailed, retry) }
+    }
+
+    private suspend fun sendQuestion(input: String, chinese: Boolean, detailed: Boolean, retry: Boolean) {
         val current = data.value
         val model = current.service.selected ?: throw AiFailure(AiIssue.NoKey)
         val effort = checkNotNull(current.activeEffort)
         if (effort !in model.supported) throw AiFailure(AiIssue.Request)
         val question = input.trim()
-        if (question.isBlank() || question.length > 2000) throw AiFailure(AiIssue.Request)
+        if (question.isBlank() || question.length > QuestionLimit) throw AiFailure(AiIssue.Request)
         val key = secret()
         if (question.contains(key) || looksLikeKey(question) || current.context.content.contains(key) ||
             looksLikeKey(current.context.content)) throw AiFailure(AiIssue.Sensitive)
@@ -246,7 +307,7 @@ internal class TutorController(
             journal.saveConversation(thread)
             journal.saveExchange(row)
         }
-        if (!retry) this@TutorController.input.compareAndSet(input, "")
+        if (!retry) this.input.update { if (!it.rejected && it.text == input) QuestionDraft() else it }
         data.update { it.copy(messages = current.messages + row, conversation = thread, truncated = prompt.truncated,
             streamingId = row.id) }
         val partial = StringBuffer()
@@ -359,7 +420,13 @@ internal class TutorController(
 
     fun resetStudyContext() {
         closeReading()
-        if (data.value.conversation == null) newConversation()
+        // Saved chat history is independent of study backups. Drop unsent references
+        // to the replaced catalogue, including ones parked while switching threads.
+        parked.update { drafts -> drafts.mapValues { (_, draft) ->
+            if (draft.unsent) draft.copy(context = ContextSelection(), temporary = false) else draft
+        } }
+        home = home?.let { if (it.conversation == null) it.copy(context = ContextSelection()) else it }
+        if (data.value.conversation == null) newConversation(keepDraft = true)
     }
 
     fun deleteArticle(id: String) = launch(Operation.Local) {

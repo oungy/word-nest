@@ -1,5 +1,6 @@
 package io.github.oungy.wordnest.ui.chat
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -33,6 +34,7 @@ import io.github.oungy.wordnest.data.security.ServiceConfig
 import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.theme.ControlShape
+import io.github.oungy.wordnest.ui.theme.LocalGlass
 
 // The stored ID is used for requests and historical answers. Only the header abbreviates it.
 @Composable
@@ -40,7 +42,8 @@ private fun modelLabel(config: ServiceConfig, compact: Boolean): String {
     if (!config.ready && config.hasKey) return stringResource(R.string.effort_choose_model)
     if (!config.ready) return stringResource(if (compact) R.string.chat_model_setup_short else R.string.chat_model_setup)
     return when (config.model) {
-        "deepseek-flash", "deepseek-v4-flash" -> "Flash"
+        "deepseek-flash" -> "Flash"
+        "deepseek-v4-flash" -> "V4 Flash"
         "deepseek-v4-pro" -> "V4 Pro"
         "deepseek-chat" -> "Chat"
         "deepseek-reasoner" -> "Reasoner"
@@ -111,6 +114,38 @@ internal fun ChatHeader(
         returnToModel = fromModel
         onSetup()
     }
+    var stopBeforeExit by remember { mutableStateOf(false) }
+    var leaving by rememberSaveable { mutableStateOf(false) }
+    fun leave() {
+        closeInput()
+        when (tutor.state.value.operation) {
+            Operation.Chat -> stopBeforeExit = true
+            null -> back?.invoke()
+            else -> leaving = true
+        }
+    }
+    BackHandler(enabled = back != null, onBack = ::leave)
+    RestoreSheetFocus(stopBeforeExit, backFocus)
+    LaunchedEffect(leaving, state.busy) {
+        if (!state.busy) {
+            stopBeforeExit = false
+            if (leaving) {
+                leaving = false
+                back?.invoke()
+            }
+        }
+    }
+    if (stopBeforeExit) {
+        WordNestSheet(stringResource(R.string.chat_stop_leave), LocalGlass.current, { stopBeforeExit = false }) {
+            Caption(stringResource(R.string.chat_stop_leave_note))
+            StudyButton(stringResource(R.string.chat_keep_waiting), { stopBeforeExit = false }, Modifier.fillMaxWidth())
+            StudyButton(stringResource(R.string.chat_stop_confirm), {
+                stopBeforeExit = false
+                leaving = true
+                if (tutor.state.value.operation == Operation.Chat) tutor.cancel()
+            }, Modifier.fillMaxWidth(), primary = false)
+        }
+    }
     // Older devices with a physical keyboard can transfer focus from the source
     // page to the editor. Start on Back so opening a word never starts typing.
     LaunchedEffect(Unit) {
@@ -132,8 +167,8 @@ internal fun ChatHeader(
     }
     Row(Modifier.fillMaxWidth().padding(vertical = vertical),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        if (back != null) SymbolButton(Glyph.Back, stringResource(R.string.go_back), back,
-            Modifier.focusRequester(backFocus))
+        if (back != null) SymbolButton(Glyph.Back, stringResource(R.string.go_back), ::leave,
+            Modifier.focusRequester(backFocus), enabled = !leaving)
         val label = stringResource(when {
             config.ready -> R.string.effort_title
             canChoose -> R.string.effort_choose_model

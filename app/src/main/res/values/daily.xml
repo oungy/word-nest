@@ -25,6 +25,8 @@
     <string name="practice_none">Answer a word today to start spelling practice.</string>
     <string name="book_atlas">Word Atlas contributors · CC BY 4.0 · Adapted AI text</string>
     <string name="selection_count">Done · %1$d</string>
+    <string name="stop_all_books">Deselect all books</string>
+    <string name="stop_all_books_hint">Queued words and scheduled reviews stay in place.</string>
     <string name="import_book">Import word list</string>
     <string name="ask_word">Ask about this word</string>
     <string name="notes_title">My note</string>
@@ -32,6 +34,11 @@
     <string name="notes_action">Edit note</string>
     <string name="notes_clear">Clear note</string>
     <string name="notes_limit">Up to 2,000 characters</string>
+    <string name="notes_discard_title">Discard changes to your note?</string>
+    <string name="notes_discard">Discard changes</string>
+    <string name="notes_keep_editing">Keep editing</string>
+    <string name="notes_too_long">The new text exceeds 2,000 characters. Your note stayed as shown.</string>
+    <string name="notes_keep_current">Keep the text shown</string>
     <string name="usage_tip">Usage</string>
     <string name="collocations">Phrases</string>
     <string name="uk_us">UK %1$s   US %2$s</string>

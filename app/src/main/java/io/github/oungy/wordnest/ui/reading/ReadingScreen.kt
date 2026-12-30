@@ -13,6 +13,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +49,7 @@ internal fun ReadingScreen(
     onSetup: () -> Unit,
     onAsk: (ContextSelection) -> Unit,
     update: (AppearancePreferences) -> Unit,
+    onExitReceived: (() -> Unit)? = null,
 ) {
     val tutor = study.tutor
     val locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
@@ -58,18 +61,21 @@ internal fun ReadingScreen(
     when {
         reading != null -> {
             LaunchedEffect(reading.article.id) { creating = false; pasting = false }
-            BackHandler { tutor.closeReading() }
+            val close = onExitReceived ?: tutor::closeReading
+            BackHandler(onBack = close)
             key(reading.article.id) {
-                Reader(modifier, reading, study, onAsk, update, !state.busy)
+                Reader(modifier, reading, study, onAsk, update, !state.busy, close)
             }
         }
+        // Deleting a just-saved share also ends the separate pickup activity.
+        onExitReceived != null -> LaunchedEffect(Unit) { onExitReceived() }
         pasting -> PassageEditor(modifier, tutor) {
             tutor.clearError()
             pasting = false
         }
-        creating -> {
+        creating || state.operation == Operation.Reading -> {
             fun close() {
-                if (state.operation == Operation.Reading) tutor.cancel()
+                if (tutor.state.value.operation == Operation.Reading) tutor.cancel()
                 tutor.clearError()
                 creating = false
             }
@@ -161,7 +167,30 @@ private fun Generator(
         val map = study.database.studyDao().wordsById(ids).associateBy { it.id }
         value = ids.mapNotNull { map[it] }
     }
-    Column(modifier.verticalScroll(rememberScrollState()).padding(20.dp),
+    val keyboard = LocalSoftwareKeyboardController.current
+    val focusManager = LocalFocusManager.current
+    val formScroll = rememberScrollState()
+    // Keep the draft above this branch. Tab changes must never start another request.
+    if (state.operation == Operation.Reading) {
+        Column(modifier.fillMaxHeight()) {
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)) {
+                PageTitle(stringResource(R.string.reading_wait), back = close)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Caption(stringResource(R.string.reading_stop_hint))
+                Tile(Modifier.fillMaxWidth()) {
+                    Text("$level  ·  " + state.service.model, style = MaterialTheme.typography.titleMedium)
+                    if (topic.isNotBlank()) Text(topic)
+                    Text(words.joinToString("  ·  ") { it.spelling }, color = MaterialTheme.colorScheme.primary)
+                }
+            }
+            StudyButton(stringResource(R.string.stop), {
+                if (study.tutor.state.value.operation == Operation.Reading) study.tutor.cancel()
+            }, Modifier.fillMaxWidth().padding(horizontal = 20.dp, vertical = 8.dp), primary = false, icon = Glyph.Stop)
+        }
+        return
+    }
+    Column(modifier.verticalScroll(formScroll).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp)) {
         PageTitle(stringResource(R.string.reading_new), back = close)
         Tile {
@@ -187,17 +216,16 @@ private fun Generator(
             }
         }
         AiNotice(state.error.takeIf { state.errorSource == Operation.Reading })
-        if (state.operation == Operation.Reading) {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            Caption(stringResource(R.string.reading_wait))
-            StudyButton(stringResource(R.string.stop), study.tutor::cancel, Modifier.fillMaxWidth(), primary = false)
-        } else if (!state.service.ready) {
+        if (!state.service.ready) {
             Caption(stringResource(if (state.service.hasKey) R.string.chat_select_model else R.string.ai_no_key))
             StudyButton(stringResource(R.string.service_config), setup, Modifier.fillMaxWidth(), icon = Glyph.Settings)
         } else {
             Caption(state.service.model + "  ·  " + stringResource(R.string.reading_request))
-            StudyButton(stringResource(R.string.reading_action), { study.tutor.generate(words, topic, level) },
-                Modifier.fillMaxWidth(), enabled = !state.busy && words.isNotEmpty() && words.map { it.id } == ids,
+            StudyButton(stringResource(R.string.reading_action), {
+                keyboard?.hide()
+                focusManager.clearFocus()
+                study.tutor.generate(words, topic, level)
+            }, Modifier.fillMaxWidth(), enabled = !state.busy && words.isNotEmpty() && words.map { it.id } == ids,
                 icon = Glyph.Ai)
         }
     }
@@ -210,7 +238,7 @@ private fun Generator(
 @Composable
 private fun Reader(
     modifier: Modifier, reading: Reading, study: StudyViewModel, onAsk: (ContextSelection) -> Unit,
-    update: (AppearancePreferences) -> Unit, available: Boolean,
+    update: (AppearancePreferences) -> Unit, available: Boolean, close: () -> Unit,
 ) {
     val tutor = study.tutor
     val article = reading.article
@@ -253,7 +281,7 @@ private fun Reader(
     Column(modifier.verticalScroll(scroll).padding(horizontal = 21.dp, vertical = 16.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SymbolButton(Glyph.Back, stringResource(R.string.go_back), tutor::closeReading)
+            SymbolButton(Glyph.Back, stringResource(R.string.go_back), close)
             Spacer(Modifier.weight(1f))
             SymbolButton(Glyph.TextSize, stringResource(R.string.reading_mode), { options = true }, Modifier.focusRequester(fonts))
             if (!local) SymbolButton(Glyph.Delete, stringResource(R.string.reading_delete), { deleting = true },

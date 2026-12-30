@@ -66,6 +66,8 @@ class DrillScheduleTest {
         val resumed = repo.openDrills(today).card!!
         assertEquals(picked.copy(manual = true), resumed)
         assertFalse(repo.answerDrill(first, DrillAction.Pick(4)).accepted)
+        assertFalse(repo.answerDrill(resumed, DrillAction.Skip).accepted)
+        assertEquals(resumed, repo.openDrills(today).card)
         val submissions = List(3) { async { repo.answerDrill(resumed, DrillAction.Continue) } }.awaitAll()
         assertEquals(1, submissions.count { it.accepted })
         repeat(4) { assertNull(grade().drill) }
@@ -76,6 +78,7 @@ class DrillScheduleTest {
         assertFalse(second.reviewed)
         assertFalse(repo.answerDrill(second, DrillAction.Right).accepted)
         val revealed = repo.answerDrill(second, DrillAction.Reveal).card!!
+        assertFalse(repo.answerDrill(revealed, DrillAction.Skip).accepted)
         val result = repo.answerDrill(revealed, DrillAction.Right)
         assertTrue(result.accepted)
         assertNull(result.card)
@@ -119,6 +122,26 @@ class DrillScheduleTest {
         assertNull(repo.openDrills(today).card)
         assertEquals(1, repo.dashboard(today).tomorrowCount)
         assertEquals(1, db.studyDao().eventsFor(word.id).size)
+    }
+
+    @Test fun invalidatingRevealedFeedbackExcludesItFromScoresAndKeepsFormalReview() = runBlocking {
+        grade(Rating.Forgot)
+        val card = repo.openDrills(today).card!!
+        val id = card.word.id
+        val prior = db.studyDao().reviewState(id)!!
+        val feedback = repo.answerDrill(card, DrillAction.Pick(card.options.indexOf(card.word))).card!!
+        assertFalse(repo.answerDrill(feedback, DrillAction.Skip).accepted)
+        assertTrue(repo.answerDrill(feedback, DrillAction.Invalid).accepted)
+        assertFalse(repo.answerDrill(feedback, DrillAction.Continue).accepted)
+        assertFalse(repo.answerDrill(feedback, DrillAction.Invalid).accepted)
+        val dashboard = repo.dashboard(today)
+        assertEquals(0, dashboard.drills.pending)
+        assertEquals(0, dashboard.drills.completed)
+        assertFalse(db.drills().evidence(id, epoch).recognized)
+        assertEquals(prior, db.studyDao().reviewState(id))
+        assertEquals(1, db.studyDao().eventsFor(id).size)
+        today = today.plusDays(1)
+        assertEquals(id, repo.dashboard(today).nextDueWord!!.id)
     }
 
     @Test fun revisedDictionaryCannotTurnIdenticalDefinitionsIntoWrongAnswers() = runBlocking {

@@ -29,6 +29,7 @@ import io.github.oungy.wordnest.domain.Rating
 import io.github.oungy.wordnest.ui.learning.StudyViewModel
 import io.github.oungy.wordnest.ui.theme.WordNestTheme
 import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -190,7 +191,8 @@ class LearningJourneyTest {
             find("选出最贴切的释义")
             clickText("日程表，时间安排")
             find("选对了")
-            tap(location("继续"))
+            assertNull(node("今天跳过这个词的巩固"))
+            tap(location("记录并继续"))
             find("assignment")
             repeat(5) { answer("记得") }
             find("揭晓单词")
@@ -229,17 +231,38 @@ class LearningJourneyTest {
         clickText("先休息")
         clickText("待巩固")
         find("一起核对释义")
-        tap(location("继续"))
+        assertNull(node("今天跳过这个词的巩固"))
+        tap(location("记录并继续"))
         clickText("待巩固")
         find("第 2 轮")
         find("不确定")
-        clickText("跳过")
+        clickText("今天跳过这个词的巩固")
         find("继续学习")
         val dashboard = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
         assertEquals(1, dashboard.newCompleted)
         assertEquals(1, dashboard.tomorrowCount)
         assertEquals(0, dashboard.drills.pending)
         assertEquals(1, dashboard.drills.completed)
+    }
+
+    @Test fun selectedAnswerSurvivesPauseAndMayBeInvalidatedWithoutScoring() = exercise { db ->
+        clickText("开始学习")
+        clickText("查看释义")
+        clickText("不认识")
+        clickText("巩固一下")
+        clickText("日程表，时间安排")
+        find("选对了")
+        back()
+        clickText("先休息")
+        clickText("待巩固")
+        find("选对了")
+        assertNull(node("今天跳过这个词的巩固"))
+        clickText("此题有误，跳过不计分")
+        find("继续学习")
+        val result = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+        assertEquals(1, result.tomorrowCount)
+        assertEquals(0, result.drills.completed)
+        assertEquals(0, result.drills.pending)
     }
 
     @Test fun exampleCanBeHiddenButItsEffectSurvivesExitAndReveal() = exercise(goal = 2) { db ->
@@ -629,6 +652,67 @@ class LearningJourneyTest {
         find("在单词详情中收藏后")
         back()
         find("浏览词书")
+    }
+
+    @Test fun clearingAllBooksExplainsWhatRemainsAndRequiresExplicitCommit() =
+        exercise(goal = 2, initialBooks = setOf("atlas-B1")) { db ->
+            val repository = StudyRepository(db, context.assets)
+            val before = runBlocking { repository.dashboard(LocalDate.now()) }
+            withDialogWindows {
+                fun clearDraft() {
+                    clickText("在学词书")
+                    find("完成 · 1")
+                    clickText("大学")
+                    clickText("学习与交流")
+                    find("已排新词和复习安排都会保留")
+                    assertReachable("取消全部在学")
+                }
+                clearDraft()
+                back()
+                waitFor("cancelled book selection") { button("在学词书") != null }
+                assertEquals(before.selectedPackIds, runBlocking { db.studyDao().selectedPackIds() })
+                clearDraft()
+                clickText("取消全部在学")
+                waitFor("cleared books") { runBlocking { db.studyDao().selectedPackIds().isEmpty() } }
+            }
+            val after = runBlocking { repository.dashboard(LocalDate.now()) }
+            assertEquals(before.nextNewWord, after.nextNewWord)
+            assertEquals(2, after.pendingCount)
+        }
+
+    @Test fun closingAnEditedNoteAllowsResumingAndDiscardLeavesSavedTextIntact() = exercise { db ->
+        val word = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()).nextNewWord!! }
+        clickText("开始学习")
+        clickText("收藏为生词")
+        find("取消收藏")
+        back()
+        tap(location("词本"))
+        clickText("生词")
+        clickText("schedule")
+        withDialogWindows {
+            fun enter(value: String) {
+                waitFor("note editor") { nodes().any { it.isEditable } }
+                automation.waitForIdle(300, 4_000)
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }
+                assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+                waitFor("note text") { nodes().any { it.isEditable && it.text?.contains(value) == true } }
+            }
+            clickText("编辑笔记")
+            enter("on schedule")
+            clickText("取消")
+            clickText("继续编辑")
+            waitFor("unsaved note restored") { nodes().any { it.isEditable && it.text?.contains("on schedule") == true } }
+            clickText("保存")
+            waitFor("saved note") { runBlocking { db.journal().note(word.id).first() == "on schedule" } }
+            clickText("编辑笔记")
+            enter("new draft")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+            clickText("放弃修改")
+            waitFor("returned to saved note") { button("编辑笔记") != null && node("on schedule") != null }
+            assertEquals("on schedule", runBlocking { db.journal().note(word.id).first() })
+        }
     }
 
     @Test fun selectionPersistsAcrossSearchAndCategoriesUntilCancelledOrApplied() = exercise { db ->

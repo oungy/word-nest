@@ -37,7 +37,9 @@ open class MainActivity : ComponentActivity() {
             if (minutes >= 0) scheduleReminder(applicationContext, minutes)
         }
         val study = ViewModelProvider(this)[StudyViewModel::class.java]
-        if (this is PickupActivity && savedInstanceState == null) study.receive(sharedContent())
+        if (this is PickupActivity && study.received.value == null && study.tutor.state.value.reading == null) {
+            study.receive(sharedContent())
+        }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 study.refresh()

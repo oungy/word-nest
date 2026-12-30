@@ -3,7 +3,7 @@
     <string name="drill_round">第 %1$d 轮</string>
     <string name="drill_remaining">第 %1$d 轮 · 还剩 %2$d 词</string>
     <string name="drill_exit">返回，稍后继续</string>
-    <string name="drill_skip">跳过</string>
+    <string name="drill_skip">跳过本词</string>
     <string name="drill_skip_word">今天跳过这个词的巩固</string>
     <string name="drill_meaning">辨义</string>
     <string name="drill_recall">主动回想</string>
@@ -25,11 +25,11 @@
     <string name="drill_unchanged">这个词明天仍会复习。</string>
     <string name="drill_check_meaning">你刚才自己想对意思了吗？</string>
     <string name="drill_check_word">你刚才想起来了吗？其他表达也可能合适。</string>
-    <string name="drill_continue">继续</string>
+    <string name="drill_continue">记录并继续</string>
     <string name="drill_right">想起来了</string>
     <string name="drill_wrong">没想起</string>
-    <string name="drill_invalid">题目有问题</string>
-    <string name="drill_invalid_hint">暂时搁置这道题，不计分</string>
+    <string name="drill_invalid">此题有误，跳过不计分</string>
+    <string name="drill_invalid_hint">此题有误，跳过不计分，不会发送反馈</string>
     <string name="drills_entry">待巩固</string>
     <string name="drills_optional">随时可练，不计入目标</string>
     <string name="drills_open">巩固一下 · %1$d 词</string>

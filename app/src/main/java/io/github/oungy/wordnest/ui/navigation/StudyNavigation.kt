@@ -38,7 +38,8 @@ internal enum class Destination(@get:StringRes val title: Int, val icon: Glyph) 
 
 @Composable
 internal fun StudyNavigation(
-    selected: Destination, targets: Map<Destination, FocusRequester>, enabled: Boolean, open: (Destination) -> Unit,
+    selected: Destination, targets: Map<Destination, FocusRequester>, enabled: Boolean,
+    generating: Boolean, open: (Destination) -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
     val compact = LocalDensity.current.fontScale > 1.5f
@@ -56,6 +57,8 @@ internal fun StudyNavigation(
                 var focused by remember { mutableStateOf(false) }
                 val shape = RoundedCornerShape(27.dp)
                 val label = stringResource(tab.title)
+                val inProgress = generating && tab == Destination.Reading && !active
+                val status = if (inProgress) stringResource(R.string.reading_wait) else null
                 Column(
                     Modifier.weight(1f).heightIn(min = 54.dp)
                         .focusProperties { canFocus = enabled }
@@ -63,12 +66,21 @@ internal fun StudyNavigation(
                         .clip(shape).background(if (active) colors.surfaceContainer else Color.Transparent)
                         .then(if (focused) Modifier.border(2.dp, colors.primary, shape) else Modifier)
                         .selectable(active, enabled = enabled, role = Role.Tab, onClick = { open(tab) })
-                        .semantics { if (compact) contentDescription = label }
+                        .semantics {
+                            if (compact) contentDescription = label
+                            if (status != null) stateDescription = status
+                        }
                         .padding(vertical = 5.dp),
                     verticalArrangement = Arrangement.spacedBy(2.dp, Alignment.CenterVertically),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
-                    Mark(tab.icon, 22.dp, ink)
+                    Box {
+                        Mark(tab.icon, 22.dp, ink)
+                        if (inProgress) CircularProgressIndicator(
+                            Modifier.align(Alignment.TopEnd).offset(x = 14.dp).size(12.dp).clearAndSetSemantics {},
+                            strokeWidth = 2.dp,
+                        )
+                    }
                     if (!compact) Text(label, color = ink, fontSize = 12.sp, lineHeight = 16.sp,
                         fontWeight = if (active) FontWeight.Bold else FontWeight.Medium)
                 }

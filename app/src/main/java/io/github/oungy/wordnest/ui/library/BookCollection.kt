@@ -60,20 +60,24 @@ internal fun StudyBookPicker(
     val books = rememberBooks(dashboard)
     val saver = selectionSaver(books.map { it.id })
     var draft by rememberSaveable(stateSaver = saver) { mutableStateOf(dashboard.selectedPackIds.toSet()) }
+    val clearing = draft.isEmpty() && dashboard.selectedPackIds.isNotEmpty()
     val filter = rememberShelfFilter()
     val scroll = rememberLazyListState()
     val keyboard = LocalSoftwareKeyboardController.current
     WordNestPicker(stringResource(R.string.choose_book), onDismiss, actions = {
-        StudyButton(stringResource(R.string.selection_count, draft.size), {
+        val label = if (clearing) stringResource(R.string.stop_all_books)
+            else stringResource(R.string.selection_count, draft.size)
+        StudyButton(label, {
             keyboard?.hide()
             onConfirm(draft.toSet())
-        }, Modifier.fillMaxWidth(), enabled = canConfirm && (draft.isNotEmpty() || dashboard.selectedPackIds.isNotEmpty()))
+        }, Modifier.fillMaxWidth(), enabled = canConfirm && (draft.isNotEmpty() || clearing), compact = clearing)
     }) {
         StudyStatus(error)
         BookCollection(books, filter, scroll, Modifier.weight(1f), draft = draft,
-            explainQueue = dashboard.pendingCount > 0) { id ->
+            explainQueue = !clearing && dashboard.pendingCount > 0) { id ->
             draft = if (id in draft) draft - id else draft + id
         }
+        if (clearing) Caption(stringResource(R.string.stop_all_books_hint))
     }
 }
 

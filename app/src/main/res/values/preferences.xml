@@ -25,8 +25,9 @@
     <string name="reading_highlight">Highlight target words</string>
     <string name="backup_title">Backup &amp; restore</string>
     <string name="backup_export">Export a backup</string>
-    <string name="backup_import">Review a backup</string>
-    <string name="backup_warning">Plain JSON includes word lists, study and review history, notes, notebooks and reading. Keep it private. Chats, API keys and device settings stay here. New backups require WordNest 1.0.4 or later.</string>
+    <string name="backup_import">Preview a JSON backup</string>
+    <string name="backup_warning">This export uses format %1$d. Restore it with WordNest %2$s or later. Keep the plain JSON file private. It includes word lists, study and review history, notes, notebooks and reading. Chats, API keys and device settings stay here.</string>
+    <string name="backup_wait">Wait for the current study or AI task to finish before restoring.</string>
     <string name="backup_preview">Restore preview</string>
     <string name="backup_day">Saved %1$s</string>
     <string name="backup_books">Books %1$d · Entries %2$d · Learned %3$d</string>
@@ -41,8 +42,8 @@
     <string name="backup_failed">Restore failed. The original data is intact.</string>
     <string name="data_read_error">Cannot read the file. Check its format and permissions.</string>
     <string name="data_write_error">Could not save. Check storage and permissions.</string>
-    <string name="data_working">Processing locally…</string>
-    <string name="import_action">Choose a file</string>
+    <string name="data_working">Processing on this device. Back will be available when this finishes.</string>
+    <string name="import_action">Choose a CSV or TSV word list</string>
     <string name="import_description">Choose a UTF-8 CSV or TSV. Use one entry per line. Only word and meaning are required. A preview appears before saving.</string>
     <string name="import_format">Word · meaning · example · translation · part of speech · English definition · sense ID</string>
     <string name="import_tip">Up to 10,000 entries per file. The file name identifies the book. For revisions, use a tab-separated first line with #wordnest, book ID, version and title.</string>

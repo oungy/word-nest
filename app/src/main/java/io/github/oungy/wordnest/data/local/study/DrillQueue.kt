@@ -84,7 +84,11 @@ internal class DrillQueue(database: StudyDatabase) {
                 if (choice || !current.revealed) return false
                 current.copy(outcome = if (action == DrillAction.Right) "Correct" else "Missed")
             }
-            DrillAction.Skip -> current.copy(outcome = "Skipped")
+            DrillAction.Skip -> {
+                // Once feedback is shown, only scoring it or rejecting the question is valid.
+                if (current.revealed) return false
+                current.copy(outcome = "Skipped")
+            }
             DrillAction.Invalid -> current.copy(outcome = "Invalid")
         }
         if (updated.outcome == "Pending") {

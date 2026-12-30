@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_draft">草稿</string>
+    <string name="chat_drafts_note">未发送的草稿仅在本次运行期间保留。</string>
+    <string name="chat_saved">已保存的会话</string>
+    <string name="chat_delete_draft">删除这份草稿？</string>
+    <string name="chat_paste_rejected">问题超过 2,000 字，本次输入未生效。请修改后再发送。</string>
+    <string name="chat_keep_original">保留原文</string>
+    <string name="chat_replace_title">用示例替换草稿？</string>
+    <string name="chat_replace_note">替换后会覆盖当前输入的内容，不会自动发送。</string>
+    <string name="chat_replace">替换草稿</string>
+    <string name="chat_stop_leave">停止回复并返回？</string>
+    <string name="chat_stop_leave_note">已收到的回复会保留在会话历史中。</string>
+    <string name="chat_keep_waiting">继续等待</string>
+    <string name="chat_stop_confirm">停止并返回</string>
+    <string name="chat_search_missing">当前模型列表没有 deepseek-flash。可在 DeepSeek 设置中重新验证并获取模型。</string>
+    <string name="chat_search_available">提问时可按次允许搜索</string>
+    <string name="chat_search_unavailable">此版本不支持联网搜索</string>
+</resources>

@@ -79,7 +79,9 @@ private val schema = versionFour + Table(
 )
 
 private const val MaxBytes = 64L * 1024 * 1024
-private const val FormatVersion = 5L
+// The exporter and both UI languages share the same compatibility boundary.
+internal data class BackupFormat(val version: Long, val minimumReader: String)
+internal val currentBackup = BackupFormat(version = 5L, minimumReader = "1.0.5")
 
 // Match the library's HiddenWordIds without writing unapproved backup data to Room.
 // No extra IDs are retained for ordinary backups that contain no archived books.
@@ -125,11 +127,11 @@ internal class BackupRepository(private val db: StudyDatabase) {
                 val database = db.openHelper.readableDatabase
                 val created = System.currentTimeMillis()
                 val sum = Checksum()
-                sum.add(FormatVersion)
+                sum.add(currentBackup.version)
                 sum.add(created)
                 JsonWriter(temp.bufferedWriter()).use { json ->
                     json.beginObject().name("format").value("WordNest")
-                        .name("version").value(FormatVersion).name("created").value(created)
+                        .name("version").value(currentBackup.version).name("created").value(created)
                         .name("tables").beginObject()
                     for (table in schema) {
                         sum.add(table.name)
@@ -240,7 +242,7 @@ internal class BackupRepository(private val db: StudyDatabase) {
                 2L -> previousSchema
                 3L -> previousSchema.also { sum.add(version) }
                 4L -> versionFour.also { sum.add(version) }
-                FormatVersion -> schema.also { sum.add(version) }
+                currentBackup.version -> schema.also { sum.add(version) }
                 else -> throw IncompatibleBackup()
             }
             name("created")

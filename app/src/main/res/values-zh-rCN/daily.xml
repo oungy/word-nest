@@ -25,6 +25,8 @@
     <string name="practice_none">今天作答后即可开始拼写加练。</string>
     <string name="book_atlas">Word Atlas 贡献者 · CC BY 4.0 · AI 文本改编</string>
     <string name="selection_count">完成 · %1$d</string>
+    <string name="stop_all_books">取消全部在学</string>
+    <string name="stop_all_books_hint">已排新词和复习安排都会保留。</string>
     <string name="import_book">导入词表</string>
     <string name="ask_word">问问这个词</string>
     <string name="notes_title">我的笔记</string>
@@ -32,6 +34,11 @@
     <string name="notes_action">编辑笔记</string>
     <string name="notes_clear">清空笔记</string>
     <string name="notes_limit">最多 2,000 字</string>
+    <string name="notes_discard_title">放弃对笔记的修改？</string>
+    <string name="notes_discard">放弃修改</string>
+    <string name="notes_keep_editing">继续编辑</string>
+    <string name="notes_too_long">这次输入超过 2,000 字，未替换当前笔记。</string>
+    <string name="notes_keep_current">保留当前文字</string>
     <string name="usage_tip">用法提示</string>
     <string name="collocations">常用搭配</string>
     <string name="uk_us">英 %1$s   美 %2$s</string>

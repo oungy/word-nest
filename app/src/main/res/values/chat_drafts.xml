@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_draft">Draft</string>
+    <string name="chat_drafts_note">Unsent drafts are kept only while the app is running.</string>
+    <string name="chat_saved">Saved chats</string>
+    <string name="chat_delete_draft">Delete this draft?</string>
+    <string name="chat_paste_rejected">Over 2,000 characters. Your last edit was not applied. Edit before sending.</string>
+    <string name="chat_keep_original">Keep original</string>
+    <string name="chat_replace_title">Replace this draft with the example?</string>
+    <string name="chat_replace_note">The example will replace your text. Nothing will be sent automatically.</string>
+    <string name="chat_replace">Replace draft</string>
+    <string name="chat_stop_leave">Stop the reply and go back?</string>
+    <string name="chat_stop_leave_note">Any reply received so far will remain in chat history.</string>
+    <string name="chat_keep_waiting">Keep waiting</string>
+    <string name="chat_stop_confirm">Stop and go back</string>
+    <string name="chat_search_missing">Your model list does not include deepseek-flash. Verify your key in DeepSeek settings to refresh the list.</string>
+    <string name="chat_search_available">Web search available per question</string>
+    <string name="chat_search_unavailable">This version does not support web search</string>
+</resources>

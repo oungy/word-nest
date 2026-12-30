@@ -2,6 +2,11 @@ package io.github.oungy.wordnest.data.local.study
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import android.app.Application
+import android.net.Uri
+import io.github.oungy.wordnest.data.backup.currentBackup
+import io.github.oungy.wordnest.ui.settings.DataController
+import io.github.oungy.wordnest.ui.settings.DataMessage
 import io.github.oungy.wordnest.data.backup.BackupRepository
 import io.github.oungy.wordnest.data.backup.IncompatibleBackup
 import io.github.oungy.wordnest.data.wordpacks.*
@@ -289,6 +294,49 @@ class PersonalDataTest {
         } finally {
             target.close()
             context.deleteDatabase(targetName)
+        }
+    }
+
+    @Test fun currentExportMatchesLabelAndRestoreIgnoresDoubleClicks() = runBlocking {
+        val changes = mutableListOf<Boolean>()
+        val transfers = DataController(context.applicationContext as Application, this, db) { changes.add(it) }
+        val uri = Uri.fromFile(file)
+        val wrong = File(context.cacheDir, "wrong-file.tsv")
+        try {
+            library.saveNotebook(null, "Compatibility")
+            transfers.export(uri)
+            assertTrue(transfers.state.value.busy)
+            transfers.dismiss()
+            transfers.inspectBackup(uri)
+            assertEquals(DataMessage.Exported, transfers.state.first { !it.busy }.message)
+            assertEquals(5L, currentBackup.version)
+            assertEquals("1.0.5", currentBackup.minimumReader)
+            assertTrue(file.readText().contains("\"version\":${currentBackup.version},"))
+            if (InstrumentationRegistry.getArguments().getString("wordnestProof") == "yes") {
+                file.copyTo(File(context.cacheDir, "proof-format5.json"), overwrite = true)
+            }
+            wrong.writeText("word\tmeaning\nexample\t示例")
+            transfers.inspectBackup(Uri.fromFile(wrong))
+            assertEquals(DataMessage.Invalid, transfers.state.first { !it.busy }.message)
+            transfers.inspectBook(uri)
+            assertNotNull(transfers.state.first { !it.busy }.issue)
+            library.saveNotebook(null, "Keep until confirmed")
+            transfers.inspectBackup(uri)
+            assertEquals(1, transfers.state.first { !it.busy }.backup?.notebooks)
+            transfers.dismiss()
+            transfers.restore()
+            assertTrue(changes.isEmpty())
+            assertEquals(2, library.snapshot().notebooks.size)
+            transfers.inspectBackup(uri)
+            assertNotNull(transfers.state.first { !it.busy }.backup)
+            transfers.restore()
+            transfers.restore()
+            assertEquals(DataMessage.Restored, transfers.state.first { !it.busy }.message)
+            assertEquals(listOf(true), changes)
+            assertEquals(1, library.snapshot().notebooks.size)
+        } finally {
+            wrong.delete()
+            transfers.dismiss()
         }
     }
 }

@@ -57,6 +57,7 @@ internal fun DrillScreen(
         val compact = maxHeight < 390.dp
         val moveCount = compact || tightLayout()
         val side = if (maxWidth < 360.dp) 12.dp else 20.dp
+        val skipWidth = maxWidth * .4f
         Column(Modifier.widthIn(max = 608.dp).fillMaxSize().padding(horizontal = side)) {
             Row(
                 Modifier.fillMaxWidth().padding(vertical = if (compact) 2.dp else 8.dp),
@@ -68,8 +69,13 @@ internal fun DrillScreen(
                         style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
                     if (!moveCount) Text(count, color = colors.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
                 }
-                DrillLink(R.string.drill_skip, R.string.drill_skip_word, "drill-skip", !busy) {
-                    onAction(DrillAction.Skip)
+                if (turn.revealed) {
+                    Spacer(Modifier.width(48.dp))
+                } else {
+                    DrillLink(R.string.drill_skip, R.string.drill_skip_word, "drill-skip", !busy,
+                        Modifier.widthIn(max = skipWidth)) {
+                        onAction(DrillAction.Skip)
+                    }
                 }
             }
             HorizontalDivider(color = colors.outlineVariant)
@@ -137,13 +143,16 @@ internal fun DrillScreen(
 }
 
 @Composable
-private fun DrillLink(label: Int, description: Int, tag: String, enabled: Boolean, click: () -> Unit) {
+private fun DrillLink(
+    label: Int, description: Int, tag: String, enabled: Boolean, modifier: Modifier = Modifier,
+    click: () -> Unit,
+) {
     val source = remember { MutableInteractionSource() }
     val focused by source.collectIsFocusedAsState()
     val colors = MaterialTheme.colorScheme
     val hint = stringResource(description)
     TextButton(
-        click, Modifier.testTag(tag).heightIn(min = 48.dp).semantics { contentDescription = hint },
+        click, modifier.testTag(tag).heightIn(min = 48.dp).semantics { contentDescription = hint },
         enabled = enabled, interactionSource = source, shape = ControlShape,
         border = if (focused) BorderStroke(2.dp, colors.primary) else null,
         colors = ButtonDefaults.textButtonColors(

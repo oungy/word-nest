@@ -12,6 +12,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.oungy.wordnest.R
@@ -20,6 +21,7 @@ import io.github.oungy.wordnest.data.wordpacks.decodeReference
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.learning.*
 import io.github.oungy.wordnest.ui.theme.*
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 internal enum class LibraryGroup(@get:StringRes val title: Int, @get:StringRes val empty: Int, val icon: Glyph) {
@@ -157,41 +159,75 @@ internal fun Usage(word: StudyWord, speech: OfflinePronunciation?) {
 
 @Composable
 internal fun PersonalNote(id: String, dao: JournalDao) {
-    val note by remember(id) { dao.note(id) }.collectAsStateWithLifecycle(initialValue = null)
+    // null means loading. Do not open an empty editor before an existing note arrives.
+    val note by remember(dao, id) { dao.note(id).map { it.orEmpty() } }
+        .collectAsStateWithLifecycle(initialValue = null)
     val focus = remember { FocusRequester() }
-    var editing by remember { mutableStateOf(false) }
-    RestoreSheetFocus(editing, focus)
+    var original by rememberSaveable(id) { mutableStateOf<String?>(null) }
+    RestoreSheetFocus(original != null, focus)
     Tile {
         Text(stringResource(R.string.notes_title), style = MaterialTheme.typography.titleMedium)
         if (!note.isNullOrEmpty()) Text(note.orEmpty())
-        StudyButton(stringResource(R.string.notes_action), { editing = true },
-            Modifier.focusRequester(focus), primary = false, icon = Glyph.Pen)
+        StudyButton(stringResource(R.string.notes_action), { original = note },
+            Modifier.focusRequester(focus), enabled = note != null, primary = false, icon = Glyph.Pen)
     }
-    if (editing) {
-        val scope = rememberCoroutineScope()
-        var body by rememberSaveable { mutableStateOf(note.orEmpty()) }
-        var failed by remember { mutableStateOf(false) }
-        var saving by remember { mutableStateOf(false) }
-        fun save() {
-            saving = true
-            scope.launch {
-                try {
-                    if (body.isBlank()) dao.deleteNote(id) else dao.writeNote(WordNote(id, body.trim()))
-                    editing = false
-                } catch (_: android.database.SQLException) { failed = true }
-                finally { saving = false }
-            }
+    val initial = original ?: return
+    val scope = rememberCoroutineScope()
+    var body by rememberSaveable(id, stateSaver = TextFieldValue.Saver) { mutableStateOf(TextFieldValue(initial)) }
+    var discarding by rememberSaveable(id) { mutableStateOf(false) }
+    var tooLong by rememberSaveable(id) { mutableStateOf(false) }
+    var failed by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    val editor = remember { FocusRequester() }
+    var resume by remember { mutableStateOf(false) }
+    fun dismiss() {
+        if (saving) return
+        if (body.text == initial) original = null else discarding = true
+    }
+    fun resumeEditing() {
+        resume = true
+        discarding = false
+    }
+    if (discarding) {
+        WordNestSheet(stringResource(R.string.notes_discard_title), LocalGlass.current, ::resumeEditing) {
+            StudyButton(stringResource(R.string.notes_keep_editing), ::resumeEditing, Modifier.fillMaxWidth())
+            StudyButton(stringResource(R.string.notes_discard), { original = null },
+                Modifier.fillMaxWidth(), destructive = true)
         }
-        WordNestSheet(stringResource(R.string.notes_title), LocalGlass.current, { if (!saving) editing = false }) {
-            OutlinedTextField(value = body, onValueChange = { if (it.length <= 2000) body = it },
-                shape = ControlShape, minLines = 3, maxLines = 8, enabled = !saving, modifier = Modifier.fillMaxWidth(),
-                label = { FieldLabel(stringResource(R.string.notes_hint)) },
-                supportingText = { Text(stringResource(R.string.notes_limit)) })
-            if (failed) Notice(stringResource(R.string.study_save_error), true)
-            val clearing = body.isBlank() && !note.isNullOrBlank()
-            StudyButton(stringResource(if (clearing) R.string.notes_clear else R.string.library_save_name),
-                ::save, Modifier.fillMaxWidth(), enabled = !saving && body.trim() != note.orEmpty(), destructive = clearing)
+        return
+    }
+    fun save() {
+        val value = body.text.trim()
+        if (saving || tooLong || note == null || value == note) return
+        saving = true
+        scope.launch {
+            try {
+                if (value.isEmpty()) dao.deleteNote(id) else dao.writeNote(WordNote(id, value))
+                original = null
+            } catch (_: android.database.SQLException) { failed = true }
+            finally { saving = false }
         }
+    }
+    WordNestSheet(stringResource(R.string.notes_title), LocalGlass.current, ::dismiss, onExpanded = {
+        if (resume) {
+            editor.requestFocus()
+            resume = false
+        }
+    }) {
+        OutlinedTextField(value = body, onValueChange = { next ->
+            if (next.text != body.text) tooLong = next.text.length > 2000
+            if (next.text.length <= 2000) body = next
+        }, shape = ControlShape, minLines = 3, maxLines = 8, enabled = !saving,
+            modifier = Modifier.fillMaxWidth().focusRequester(editor),
+            label = { FieldLabel(stringResource(R.string.notes_hint)) }, isError = tooLong,
+            supportingText = { Text(stringResource(if (tooLong) R.string.notes_too_long else R.string.notes_limit)) })
+        if (tooLong) StudyButton(stringResource(R.string.notes_keep_current), { tooLong = false },
+            Modifier.fillMaxWidth(), primary = false)
+        if (failed) Notice(stringResource(R.string.study_save_error), true)
+        val clearing = body.text.isBlank() && !note.isNullOrBlank()
+        StudyButton(stringResource(if (clearing) R.string.notes_clear else R.string.library_save_name),
+            ::save, Modifier.fillMaxWidth(), enabled = !saving && !tooLong && note != null && body.text.trim() != note,
+            destructive = clearing)
     }
 }
 

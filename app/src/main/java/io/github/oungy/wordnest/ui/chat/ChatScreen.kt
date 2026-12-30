@@ -1,6 +1,5 @@
 package io.github.oungy.wordnest.ui.chat
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -116,8 +115,7 @@ internal fun ChatScreen(
                                 else -> listOf(R.string.ai_single)
                             }
                             for (id in suggestions) {
-                                val text = stringResource(id)
-                                StudyButton(text, { tutor.setQuestion(text) }, Modifier.fillMaxWidth(), primary = false)
+                                ExampleQuestion(stringResource(id), tutor)
                             }
                         }
                     }
@@ -133,7 +131,12 @@ internal fun ChatScreen(
                     }
                 }
             }
-            ChatComposer(question, state, tutor, shortWindow) { tutor.send(question, chinese, options.detailedAnswers) }
+            ChatComposer(question, state, tutor, shortWindow) {
+                val latest = tutor.question.value
+                if (latest.text == question.text && !latest.rejected) {
+                    tutor.send(latest.text, chinese, options.detailedAnswers)
+                }
+            }
         }
         ChatFooter(navigation)
     }
@@ -228,32 +231,28 @@ private fun Retry(message: Exchange, tutor: TutorController, chinese: Boolean, d
 }
 
 @Composable
-private fun History(modifier: Modifier, study: StudyViewModel, busy: Boolean, close: () -> Unit) {
-    val tutor = study.tutor
-    val threads by remember { study.database.journal().history() }.collectAsStateWithLifecycle(emptyList())
-    var removeId by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(onBack = close)
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { PageTitle(stringResource(R.string.ai_history), back = close) }
-        if (threads.isEmpty()) item { Caption(stringResource(R.string.ai_empty)) }
-        items(threads, key = { it.id }) { item ->
-            Tile(inset = 0.dp) {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ActionRow(item.title, { tutor.openThread(item.id); close() }, Modifier.weight(1f),
-                        detail = item.contextLabel.ifBlank { stringResource(R.string.ai_free) }, enabled = !busy)
-                    val delete = remember { FocusRequester() }
-                    RestoreSheetFocus(removeId == item.id, delete)
-                    SymbolButton(Glyph.Delete, stringResource(R.string.ai_delete), { removeId = item.id },
-                        Modifier.focusRequester(delete), enabled = !busy, solid = false)
-                }
-            }
-        }
-    }
-    removeId?.let { id ->
-        WordNestSheet(stringResource(R.string.ai_delete), LocalGlass.current, { removeId = null }) {
-            Text(stringResource(R.string.ai_delete_note))
-            StudyButton(stringResource(R.string.remove), { tutor.deleteThread(id); removeId = null },
-                Modifier.fillMaxWidth(), enabled = !busy, destructive = true)
+private fun ExampleQuestion(text: String, tutor: TutorController) {
+    val focus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var confirming by remember { mutableStateOf(false) }
+    RestoreSheetFocus(confirming, focus)
+    StudyButton(text, {
+        val draft = tutor.question.value
+        if (draft.text.isNotEmpty() || draft.rejected) {
+            keyboard?.hide()
+            confirming = true
+        } else tutor.setQuestion(text)
+    }, Modifier.fillMaxWidth().focusRequester(focus), primary = false)
+    if (confirming) {
+        WordNestSheet(stringResource(R.string.chat_replace_title), LocalGlass.current, { confirming = false }) {
+            Text(text, style = MaterialTheme.typography.titleMedium)
+            Caption(stringResource(R.string.chat_replace_note))
+            StudyButton(stringResource(R.string.chat_keep_original), { confirming = false }, Modifier.fillMaxWidth())
+            StudyButton(stringResource(R.string.chat_replace), {
+                tutor.keepQuestion()
+                tutor.setQuestion(text)
+                confirming = false
+            }, Modifier.fillMaxWidth(), primary = false)
         }
     }
 }

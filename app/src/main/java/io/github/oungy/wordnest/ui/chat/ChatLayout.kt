@@ -3,6 +3,8 @@ package io.github.oungy.wordnest.ui.chat
 import android.os.Build
 import android.view.WindowManager.LayoutParams
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,7 +16,10 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -79,7 +84,7 @@ internal fun ChatFooter(navigation: (@Composable (Boolean) -> Unit)?, showNotice
 
 @Composable
 internal fun ChatComposer(
-    question: String, state: TutorState, tutor: TutorController, shortWindow: Boolean, send: () -> Unit,
+    question: QuestionDraft, state: TutorState, tutor: TutorController, shortWindow: Boolean, send: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val colors = MaterialTheme.colorScheme
@@ -93,7 +98,11 @@ internal fun ChatComposer(
     Row(Modifier.fillMaxWidth().padding(top = if (shortWindow) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            value = question, onValueChange = tutor::setQuestion,
+            value = question.field, onValueChange = {
+                tutor.editQuestion(it)
+                if (it.text.length > QuestionLimit) keyboard?.hide()
+            },
+            isError = question.rejected,
             modifier = Modifier.weight(1f).focusProperties { canFocus = acceptsFocus }.onPreviewKeyEvent {
                 if (it.key != Key.Escape) return@onPreviewKeyEvent false
                 if (it.type == KeyEventType.KeyDown) keyboard?.hide()
@@ -115,6 +124,18 @@ internal fun ChatComposer(
         else SymbolButton(Glyph.Send, stringResource(R.string.ai_send), {
             keyboard?.hide()
             send()
-        }, enabled = !state.busy && question.isNotBlank() && state.service.ready, selected = true)
+        }, enabled = !state.busy && !question.rejected && question.text.isNotBlank() && state.service.ready, selected = true)
+    }
+    if (question.rejected) {
+        Row(Modifier.fillMaxWidth().heightIn(max = if (shortWindow) 64.dp else 120.dp)
+            .verticalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Caption(stringResource(R.string.chat_paste_rejected),
+                Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, colors.error)
+            if (question.text.isNotEmpty()) {
+                StudyButton(stringResource(R.string.chat_keep_original), tutor::keepQuestion,
+                    Modifier.widthIn(max = 120.dp), primary = false, compact = true)
+            }
+        }
     }
 }

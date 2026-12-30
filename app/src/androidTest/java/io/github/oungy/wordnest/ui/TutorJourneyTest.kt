@@ -395,6 +395,101 @@ class TutorJourneyTest {
         }
     }
 
+    private fun writeQuestion(text: String) {
+        waitUntil("Question editor") { nodes().any { it.isEditable } }
+        assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
+        }))
+        automation.waitForIdle(250, 3_000)
+    }
+
+    @Test fun rejectedPasteBlocksSendingAndDraftCanBeRecoveredFromHistory() = withTutor { _, service ->
+        clickText("问答")
+        val original = "Which seat is by the aisle?"
+        writeQuestion(original)
+        clickText("quiet 和 quite")
+        find("用示例替换草稿")
+        captureFixture("example-confirm")
+        clickText("保留原文")
+        waitUntil("Declining keeps the original") { nodes().any { it.isEditable && it.text?.toString() == original } }
+        writeQuestion("x".repeat(2001))
+        find("本次输入未生效")
+        assertTrue(button("发送")?.isEnabled == false)
+        captureFixture("question-rejected")
+        clickText("新会话")
+        clickText("会话历史")
+        find("未发送的草稿")
+        find(original)
+        captureFixture("unsent-history")
+        clickText("删除这份草稿")
+        // Both the row and the sheet contain the title. Wait for the sheet's own
+        // action before cancelling, otherwise Back can still target the history page.
+        find("取消")
+        find(original)
+        clickText("取消")
+        find("未发送的草稿")
+        clickText(original)
+        find("本次输入未生效")
+        assertTrue(button("发送")?.isEnabled == false)
+        clickText("保留原文")
+        waitUntil("Explicit acknowledgement reenables send") { button("发送")?.isEnabled == true }
+        assertTrue(nodes().any { it.isEditable && it.text?.toString() == original })
+        assertTrue(service.requests.isEmpty())
+    }
+
+    @Test fun returningFromAnActiveArticleQuestionRestoresTheMainDraft() = withTutor(dark = true) { _, service ->
+        clickText("问答")
+        clickText("带入单词")
+        chooseFirstAisle()
+        find("查看上下文")
+        val original = "Give me a synonym."
+        writeQuestion(original)
+        clickText("阅读")
+        clickText("The Quiet Carriage")
+        clickText("带着原文提问")
+        find("选出文章里较难的一句")
+        assertTrue(nodes().none { it.isEditable && it.text?.toString() == original })
+        writeQuestion("Find the aisle.")
+        clickText("发送")
+        find("第一段测试回复")
+        back()
+        find("停止回复并返回")
+        captureFixture("temporary-stop")
+        clickText("继续等待")
+        find("第一段测试回复")
+        clickText("返回")
+        clickText("停止并返回")
+        find("带着原文提问")
+        clickText("问答")
+        find("查看上下文")
+        find("aisle")
+        waitUntil("Main input restored") { nodes().any { it.isEditable && it.text?.toString() == original } }
+        assertTrue(nodes().none { it.text?.contains("第一段测试回复") == true })
+        clickText("会话历史")
+        find("Find the aisle.")
+        clickText("删除这段会话")
+        find("只删除本机会话")
+        find("Find the aisle.")
+        captureFixture("delete-title")
+        back()
+        assertEquals(1, service.chats)
+    }
+
+    @Test fun onlyTheSearchCapableFlashShowsThePermissionControl() =
+        withTutor(listOf("deepseek-v4-flash", "deepseek-flash")) { keys, service ->
+            clickText("问答")
+            clickText("V4 Flash")
+            find("此版本不支持联网搜索")
+            find("提问时可按次允许搜索")
+            captureFixture("flash-pair")
+            clickText("deepseek-flash")
+            waitUntil("Choosing a supported model changes the header") { button("Flash")?.isEnabled == true }
+            clickText("Flash")
+            find("本次允许搜索")
+            assertEquals("deepseek-flash", keys.config().model)
+            assertTrue(service.requests.isEmpty())
+        }
+
     @Test fun currentModelIsSeparateFromTheWarningAndChangesOnlyOnSelection() {
         val longId = "a-model-with-a-very-long-id-" + "x".repeat(48)
         withTutor(listOf("deepseek-v4-flash", "deepseek-v4-pro", longId)) { keys, service ->
@@ -403,16 +498,17 @@ class TutorJourneyTest {
             assertTrue("Model ID must not be glued to the warning",
                 nodes().any { it.text?.toString() == "AI 讲解可能有误，请核对关键用法。" })
             clickText("quiet 和 quite")
-            clickText("Flash")
+            clickText("V4 Flash")
             find("思考与模型")
+            find("当前模型列表没有 deepseek-flash")
             captureFixture("choices")
             find(longId)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
             waitUntil("Restore focus to the model selector on Escape") {
-                button("Flash")?.isFocused == true
+                button("V4 Flash")?.isFocused == true
             }
             assertEquals("deepseek-v4-flash", keys.config().model)
-            clickText("Flash")
+            clickText("V4 Flash")
             clickText("deepseek-v4-pro")
             find("V4 Pro")
             assertEquals("deepseek-v4-pro", keys.config().model)
@@ -436,40 +532,45 @@ class TutorJourneyTest {
             return Rect().also(editor::getBoundsInScreen).top
         }
         val initial = top()
-        assertTrue(editor.performAction(AccessibilityNodeInfo.ACTION_CLICK))
-        waitUntil("Input focus") { editor.refresh() && editor.isFocused }
-        val tolerance = (2 * instrumentation.targetContext.resources.displayMetrics.density).toInt()
-        // Accessibility can go idle before the IME has even started showing. Allow
-        // a hardware keyboard with no bottom inset, but check actual geometry first.
-        val opening = SystemClock.uptimeMillis() + 4_000
-        while (top() >= initial - tolerance && SystemClock.uptimeMillis() < opening) {
-            SystemClock.sleep(30)
-        }
-        if (top() < initial - tolerance) {
-            automation.waitForIdle(500, 4_000)
-            waitUntil("The covered footer must be inaccessible") {
-                button("词本")?.isEnabled != true && nodes().none { it.text?.contains("AI 讲解") == true }
+        val cycles = InstrumentationRegistry.getArguments().getString("imeCycles")
+            ?.toIntOrNull()?.coerceIn(1, 10) ?: 1
+        repeat(cycles) { cycle ->
+            assertTrue(editor.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+            waitUntil("Input focus") { editor.refresh() && editor.isFocused }
+            val tolerance = (2 * instrumentation.targetContext.resources.displayMetrics.density).toInt()
+            // Accessibility can go idle before the IME has even started showing. Allow
+            // a hardware keyboard with no bottom inset, but check actual geometry first.
+            val opening = SystemClock.uptimeMillis() + 4_000
+            while (top() >= initial - tolerance && SystemClock.uptimeMillis() < opening) {
+                SystemClock.sleep(30)
             }
-            // Observe the transition itself. Waiting for idle first misses the 1B overshoot.
-            back()
-            // Animations on a busy emulator can outlast a fixed sampling window.
-            // Check every sample, including the period after the field reaches rest.
-            val until = SystemClock.uptimeMillis() + 5_000
-            var stableSince = 0L
-            while (SystemClock.uptimeMillis() < until) {
-                val position = top()
-                assertTrue("Input dropped from $initial to $position", position <= initial + tolerance)
-                val now = SystemClock.uptimeMillis()
-                if (position < initial - tolerance) stableSince = 0L
-                else if (stableSince == 0L) stableSince = now
-                else if (now - stableSince >= 400) break
-                SystemClock.sleep(10)
+            if (cycles > 1) assertTrue("IME did not open in cycle ${cycle + 1}", top() < initial - tolerance)
+            if (top() < initial - tolerance) {
+                automation.waitForIdle(500, 4_000)
+                waitUntil("The covered footer must be inaccessible") {
+                    button("词本")?.isEnabled != true && nodes().none { it.text?.contains("AI 讲解") == true }
+                }
+                // Observe the transition itself. Waiting for idle first misses the 1B overshoot.
+                back()
+                // Animations on a busy emulator can outlast a fixed sampling window.
+                // Check every sample, including the period after the field reaches rest.
+                val until = SystemClock.uptimeMillis() + 5_000
+                var stableSince = 0L
+                while (SystemClock.uptimeMillis() < until) {
+                    val position = top()
+                    assertTrue("Input dropped from $initial to $position", position <= initial + tolerance)
+                    val now = SystemClock.uptimeMillis()
+                    if (position < initial - tolerance) stableSince = 0L
+                    else if (stableSince == 0L) stableSince = now
+                    else if (now - stableSince >= 400) break
+                    SystemClock.sleep(10)
+                }
+                assertTrue("Input did not settle", stableSince > 0 && SystemClock.uptimeMillis() - stableSince >= 400)
             }
-            assertTrue("Input did not settle", stableSince > 0 && SystemClock.uptimeMillis() - stableSince >= 400)
+            // With a hardware keyboard the navigation and the composer should stay in place.
+            assertEquals(initial.toDouble(), top().toDouble(), tolerance.toDouble())
+            find("AI 讲解可能有误")
         }
-        // With a hardware keyboard the navigation and the composer should stay in place.
-        assertEquals(initial.toDouble(), top().toDouble(), tolerance.toDouble())
-        find("AI 讲解可能有误")
         clickText("词本")
         find("选择词书")
     }

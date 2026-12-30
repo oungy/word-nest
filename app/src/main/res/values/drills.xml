@@ -3,7 +3,7 @@
     <string name="drill_round">Round %1$d</string>
     <string name="drill_remaining">Round %1$d · Remaining %2$d</string>
     <string name="drill_exit">Go back and resume later</string>
-    <string name="drill_skip">Skip</string>
+    <string name="drill_skip">Skip word</string>
     <string name="drill_skip_word">Skip this word for today</string>
     <string name="drill_meaning">Meaning</string>
     <string name="drill_recall">Recall</string>
@@ -25,11 +25,11 @@
     <string name="drill_unchanged">This word is still due tomorrow.</string>
     <string name="drill_check_meaning">Did you recall the meaning on your own?</string>
     <string name="drill_check_word">Did you recall the word? Other answers may also fit.</string>
-    <string name="drill_continue">Continue</string>
+    <string name="drill_continue">Record and continue</string>
     <string name="drill_right">Got it</string>
     <string name="drill_wrong">Missed it</string>
-    <string name="drill_invalid">Problem with this question</string>
-    <string name="drill_invalid_hint">Set aside this question without scoring it</string>
+    <string name="drill_invalid">Faulty question? Skip without scoring</string>
+    <string name="drill_invalid_hint">Skip this faulty question without scoring or sending feedback</string>
     <string name="drills_entry">Extra practice</string>
     <string name="drills_optional">Optional · separate from your goal</string>
     <string name="drills_open">Practice now · %1$d</string>

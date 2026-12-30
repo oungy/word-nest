@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import io.github.oungy.wordnest.R
 import io.github.oungy.wordnest.data.security.ServiceConfig
 import io.github.oungy.wordnest.domain.chat.Effort
+import io.github.oungy.wordnest.domain.chat.WEB_MODEL
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.theme.LocalGlass
 
@@ -57,7 +58,7 @@ internal fun EffortSheet(
                     dismiss()
                 },
             )
-        } else Caption(stringResource(R.string.web_model_only))
+        } else Caption(stringResource(if (WEB_MODEL in config.choices) R.string.web_model_only else R.string.chat_search_missing))
         if (state.preferred != selected) {
             Caption(stringResource(R.string.effort_fallback, state.preferred.label()))
         } else Caption(stringResource(if (quickOnly) R.string.effort_quick_only else R.string.effort_next))
@@ -118,6 +119,11 @@ private fun ModelChoices(
                 },
                 modifier = if (initialFocus != null && target == model) Modifier.focusRequester(initialFocus)
                     else Modifier,
+                description = when (model) {
+                    WEB_MODEL -> stringResource(R.string.chat_search_available)
+                    "deepseek-v4-flash" -> stringResource(R.string.chat_search_unavailable)
+                    else -> null
+                },
                 enabled = !busy, titleStyle = style.copy(lineBreak = LineBreak.Heading),
             )
         }
