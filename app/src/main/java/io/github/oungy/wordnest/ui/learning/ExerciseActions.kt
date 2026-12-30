@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -91,9 +92,11 @@ internal fun ExerciseActions(
 internal fun ExerciseSummary(
     modifier: Modifier, session: ExerciseSession, dashboard: StudyDashboard, busy: Boolean,
     error: StudyError?, onBack: () -> Unit, onChooseBooks: () -> Unit, onPractice: () -> Unit,
-    start: (StudyMode) -> Unit,
+    start: (StudyMode) -> Unit, onDrill: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
+    val drillFocus = remember { FocusRequester() }
+    var returning by rememberSaveable { mutableStateOf(false) }
     val input = LocalInputModeManager.current
     val review = session.mode == StudyMode.Review
     val tight = tightLayout()
@@ -107,7 +110,10 @@ internal fun ExerciseSummary(
         else -> stringResource(R.string.selected_books_complete)
     }
     LaunchedEffect(busy) {
-        if (!busy && input.inputMode == InputMode.Keyboard) first.requestFocus()
+        if (!busy && input.inputMode == InputMode.Keyboard) {
+            if (returning && dashboard.drills.pending > 0) drillFocus.requestFocus() else first.requestFocus()
+            returning = false
+        }
     }
     Column(
         modifier.verticalScroll(rememberScrollState()).padding(if (tight) 12.dp else 20.dp),
@@ -124,6 +130,9 @@ internal fun ExerciseSummary(
                     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                         Caption(stringResource(R.string.now_reviewed, dashboard.reviewedToday))
                         Caption(tomorrowLabel(dashboard.tomorrowCount))
+                        if (dashboard.drills.remembered > 0) {
+                            Caption(stringResource(R.string.drills_remembered, dashboard.drills.remembered))
+                        }
                     }
                     StudyButton(stringResource(R.string.back_to_today), onBack, main)
                     if (dashboard.practiceActivity != null) {
@@ -145,6 +154,11 @@ internal fun ExerciseSummary(
                     }
                     StudyButton(stringResource(R.string.back_to_today), onBack, Modifier.fillMaxWidth(), primary = false)
                 }
+            }
+            if (dashboard.drills.pending > 0) {
+                StudyButton(stringResource(R.string.drills_open, dashboard.drills.pending),
+                    { returning = true; onDrill() },
+                    Modifier.fillMaxWidth().focusRequester(drillFocus), enabled = !busy, primary = false, icon = Glyph.Leaf)
             }
         }
     }

@@ -13,7 +13,6 @@ import io.github.oungy.wordnest.domain.Rating.Unsure
 import io.github.oungy.wordnest.domain.learning.FsrsRuleVersion
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.security.MessageDigest
 import java.time.LocalDate
 import org.json.JSONArray
 import org.json.JSONObject
@@ -306,7 +305,7 @@ class ReviewScheduleTest {
         val bytes = ByteArrayOutputStream()
         backups.export(file) { bytes }
         val raw = bytes.toString("UTF-8")
-        assertTrue(raw.contains("\"version\":4"))
+        assertTrue(raw.contains("\"version\":5"))
         val preview = backups.preview(bytes.toByteArray().inputStream(), file)
         study.rate(date, New, pending, Forgot)
         backups.restore(file, preview)
@@ -341,27 +340,8 @@ class ReviewScheduleTest {
             val tables = json.getJSONObject("tables")
             tables.getJSONArray(table).getJSONArray(0).put(index, invalid)
             edit(tables)
-            val digest = MessageDigest.getInstance("SHA-256")
-            fun add(v: Any) {
-                val data = v.toString().toByteArray()
-                for (shift in 24 downTo 0 step 8) digest.update((data.size ushr shift).toByte())
-                digest.update(data)
-            }
-            add(4)
-            add(json.getLong("created"))
-            for (name in tables.keys()) {
-                add(name)
-                val rows = tables.getJSONArray(name)
-                for (r in 0 until rows.length()) {
-                    val row = rows.getJSONArray(r)
-                    for (i in 0 until row.length()) {
-                        if (name == "review_memory" && i in 2..3) add(row.getDouble(i).toBits()) else add(row.get(i))
-                    }
-                }
-            }
-            json.put("sha256", digest.digest().joinToString("") { "%02x".format(it) })
             val error = runCatching {
-                val preview = backups.preview(json.toString().byteInputStream(), file)
+                val preview = backups.preview(json.rehashedBackup().byteInputStream(), file)
                 backups.restore(file, preview)
             }.exceptionOrNull()
             assertNotNull("Accepted $table column $index = $invalid", error)

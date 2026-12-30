@@ -30,7 +30,7 @@ import io.github.oungy.wordnest.ui.theme.PanelShape
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 
-internal enum class TodayAction { Appearance, Books, Goal, Learn, Review, Practice, Reading }
+internal enum class TodayAction { Appearance, Books, Goal, Learn, Review, Drill, Practice, Reading }
 
 @Composable
 internal fun TodayScreen(
@@ -79,6 +79,17 @@ internal fun TodayScreen(
                 else stringResource(R.string.plan_changed, remaining, next.joinToString(separator)))
         }
         ReviewPanel(dashboard, request(TodayAction.Review), !state.busy) { onAction(TodayAction.Review) }
+        if (dashboard.drills.pending > 0) {
+            Tile(inset = 0.dp, gap = 0.dp) {
+                ActionRow(
+                    title = stringResource(R.string.drills_entry), onClick = { onAction(TodayAction.Drill) },
+                    modifier = request(TodayAction.Drill), icon = Glyph.Leaf,
+                    detail = stringResource(if (dashboard.drills.paused) R.string.drills_paused else R.string.drills_optional),
+                    value = numberOfWords(dashboard.drills.pending),
+                    enabled = !state.busy,
+                )
+            }
+        }
         Tile(inset = 0.dp, gap = 0.dp) {
             CurrentBooks(books, request(TodayAction.Books), !state.busy) { onAction(TodayAction.Books) }
             Line()

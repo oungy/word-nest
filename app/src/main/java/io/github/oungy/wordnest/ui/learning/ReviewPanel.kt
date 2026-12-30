@@ -94,6 +94,20 @@ private fun ScheduleLink(dashboard: StudyDashboard, modifier: Modifier) {
                 modifier = Modifier.semantics { heading() })
             Forecast(dashboard)
             Caption(stringResource(R.string.review_forecast_note))
+            if (dashboard.drills.completed > 0 || dashboard.drills.remembered > 0) {
+                HorizontalDivider(color = colors.outlineVariant)
+                Text(stringResource(R.string.drills_recap_title), style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.semantics { heading() })
+                if (dashboard.drills.completed > 0) Caption(stringResource(
+                    R.string.drills_count, dashboard.drills.completed))
+                if (dashboard.drills.remembered > 0) Caption(stringResource(
+                    R.string.drills_remembered, dashboard.drills.remembered))
+                for (item in dashboard.recap) {
+                    Text(item.spelling, style = MaterialTheme.typography.titleMedium)
+                    DrillProgress(item.recognized, item.recalled, item.reviewed)
+                }
+                if (dashboard.recap.isNotEmpty()) Caption(stringResource(R.string.drills_explain))
+            }
             HorizontalDivider(color = colors.outlineVariant)
             Text(stringResource(R.string.review_recall_title), style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.semantics { heading() })

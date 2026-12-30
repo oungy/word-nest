@@ -68,14 +68,18 @@ private val previousSchema = versionOne + listOf(
     Table("daily_plan_turns", "+day packId"),
 )
 
-private val schema = previousSchema + listOf(
+private val versionFour = previousSchema + listOf(
     Table("review_memory", "wordId +lastDay ~stability ~difficulty lastRating +successes +mastered"),
     Table("recall_evidence", "+day mode wordId choice +hinted"),
     Table("pending_recalls", "+day mode wordId +turn +hinted +revealed"),
 )
 
+private val schema = versionFour + Table(
+    "drill_turns", "+day mode wordId +turn kind options +afterCount +started +revealed +choice outcome +completedAt",
+)
+
 private const val MaxBytes = 64L * 1024 * 1024
-private const val FormatVersion = 4L
+private const val FormatVersion = 5L
 
 // Match the library's HiddenWordIds without writing unapproved backup data to Room.
 // No extra IDs are retained for ordinary backups that contain no archived books.
@@ -206,6 +210,7 @@ internal class BackupRepository(private val db: StudyDatabase) {
         """)
         sql.retireBooks()
         sql.validateReviewGraph()
+        sql.validateDrillGraph()
         sql.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
     }
 
@@ -234,6 +239,7 @@ internal class BackupRepository(private val db: StudyDatabase) {
                 1L -> versionOne
                 2L -> previousSchema
                 3L -> previousSchema.also { sum.add(version) }
+                4L -> versionFour.also { sum.add(version) }
                 FormatVersion -> schema.also { sum.add(version) }
                 else -> throw IncompatibleBackup()
             }
@@ -320,6 +326,7 @@ internal class BackupRepository(private val db: StudyDatabase) {
             }
             "review_states", "review_memory", "recall_evidence", "pending_recalls" ->
                 validateReviewRow(table, row, version)
+            "drill_turns" -> validateDrillRow(row)
             "notebooks" -> require(NotebookRules.isValidName(str(1)) && NotebookRules.nameKey(str(1)) == str(2))
             "word_notes" -> require(str(1).length in 1..2000)
             "articles" -> {

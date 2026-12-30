@@ -42,6 +42,8 @@ internal data class StudyDashboard(
     val pendingRecalls: List<PendingRecall>,
     val activity: List<ActivityDay>,
     val todayIds: Set<String>,
+    val drills: DrillStats,
+    val recap: List<DrillRecap>,
 ) {
     fun attempt(mode: StudyMode, wordId: String) =
         pendingRecalls.firstOrNull { it.mode == mode.name && it.wordId == wordId }
@@ -59,6 +61,7 @@ internal data class StudyAnswer(
     val accepted: Boolean,
     val dashboard: StudyDashboard,
     val offerBreak: Boolean = false,
+    val drill: DrillCard? = null,
 )
 
 internal class StudyRepository(
@@ -67,6 +70,7 @@ internal class StudyRepository(
     private val currentDay: () -> LocalDate = LocalDate::now,
 ) {
     private val dao = database.studyDao()
+    private val drills = DrillQueue(database)
 
     suspend fun dashboard(day: LocalDate): StudyDashboard = database.withTransaction {
         readDashboard(day)
@@ -212,13 +216,38 @@ internal class StudyRepository(
             dao.saveMemory(ReviewMemory(wordId, date, result.memory.stability, result.memory.difficulty,
                 effective, result.successes, result.mastered))
             dao.clearPending(date, mode.name, wordId)
+            if (result.effective == Rating.Forgot) drills.missed(date, mode, checkNotNull(dao.word(wordId)))
 
             val reached = mode == StudyMode.New && dao.newCount(date) == goal() &&
                 dao.markGoalReached(DailyGoalNotice(date)) != -1L
             if (mode == StudyMode.New && !reached) continueIfEmpty(date)
             val dashboard = readDashboard(day)
-            StudyAnswer(true, dashboard, offerBreak = reached && dashboard.canLearn)
+            val more = if (mode == StudyMode.New) dashboard.nextNewWord != null else dashboard.nextDueWord != null
+            val drill = if (more && !reached && dashboard.drills.pending > 0) drills.open(date, manual = false) else null
+            val current = if (drill == null) dashboard else dashboard.copy(drills = dashboard.drills.copy(paused = true))
+            StudyAnswer(true, current, offerBreak = reached && dashboard.canLearn, drill = drill)
         }
+
+    suspend fun openDrills(day: LocalDate): DrillResult = database.withTransaction {
+        val actual = currentDay()
+        val card = if (day == actual) drills.open(day.toEpochDay(), manual = true) else null
+        DrillResult(card != null, readDashboard(actual), card)
+    }
+
+    suspend fun answerDrill(card: DrillCard, action: DrillAction): DrillResult = database.withTransaction {
+        val day = currentDay()
+        val date = day.toEpochDay()
+        if (date != card.record.day || !drills.apply(card, action)) {
+            return@withTransaction DrillResult(false, readDashboard(day), null)
+        }
+        val next = when {
+            action is DrillAction.Pick || action == DrillAction.Reveal ->
+                drills.open(date, manual = card.manual, resume = true)
+            card.manual -> drills.open(date, manual = true, lastWord = card.word.id)
+            else -> null
+        }
+        DrillResult(true, readDashboard(day), next)
+    }
 
     private suspend fun goal(): Int = dao.dailyLimit() ?: DefaultDailyLimit
 
@@ -250,6 +279,7 @@ internal class StudyRepository(
         val practice = activity.lastOrNull()?.takeIf { it.day == date } ?: if (reviews.due == 0) {
             activity.lastOrNull() ?: dao.lastActivityBefore(date)
         } else null
+        val stats = database.drills().stats(date)
         return StudyDashboard(
             day = day,
             packs = dao.packProgress(),
@@ -278,6 +308,8 @@ internal class StudyRepository(
             pendingRecalls = dao.pending(date),
             activity = activity,
             todayIds = dao.todayIds(date).toSet(),
+            drills = stats,
+            recap = if (stats.completed + stats.remembered > 0) database.drills().recap(date) else emptyList(),
         )
     }
 }

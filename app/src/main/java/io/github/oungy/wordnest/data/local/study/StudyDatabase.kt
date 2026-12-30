@@ -31,6 +31,7 @@ import kotlinx.coroutines.flow.Flow
         ReviewMemory::class,
         RecallEvidence::class,
         PendingRecall::class,
+        DrillTurn::class,
         Notebook::class,
         NotebookWord::class,
         SavedWord::class,
@@ -40,18 +41,20 @@ import kotlinx.coroutines.flow.Flow
         Article::class,
         ArticleWord::class,
     ],
-    version = 6,
+    version = 7,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
         AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
     ],
 )
 internal abstract class StudyDatabase : RoomDatabase() {
     abstract fun studyDao(): StudyDao
     abstract fun libraryDao(): LibraryDao
     abstract fun journal(): JournalDao
+    abstract fun drills(): DrillDao
 
     companion object {
         fun open(context: Context, name: String = "wordnest-study.db"): StudyDatabase =

@@ -177,6 +177,71 @@ class LearningJourneyTest {
         find("deadline")
     }
 
+    @Test fun inlineMeaningThenClozeDoesNotRevealWordInAccessibilityOrDisturbFormalQueue() =
+        exercise(goal = 12) { db ->
+            clickText("开始学习")
+            fun answer(rating: String) {
+                clickText("查看释义")
+                clickText(rating)
+            }
+            answer("不认识")
+            repeat(3) { answer("记得") }
+            find("日内巩固")
+            find("选出最贴切的释义")
+            clickText("日程表，时间安排")
+            find("选对了")
+            tap(location("继续"))
+            find("assignment")
+            repeat(5) { answer("记得") }
+            find("揭晓单词")
+            find("____")
+            val semantics = nodes().flatMap { listOfNotNull(it.text, it.contentDescription) }
+            for (hidden in listOf("schedule", "问问这个词", "发音", "看例句提示")) {
+                assertFalse(semantics.any { it.contains(hidden, ignoreCase = true) })
+            }
+            clickText("揭晓单词")
+            find("schedule")
+            clickText("想起来了")
+            find("discuss")
+            back()
+            find("明天预计 1 词")
+            withDialogWindows {
+                clickText("复习安排")
+                find("巩固回顾")
+                find("今天已练 2 题")
+                find("schedule")
+                back()
+            }
+            val dashboard = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+            assertEquals(9, dashboard.newCompleted)
+            assertEquals(2, dashboard.drills.completed)
+            assertEquals(0, dashboard.drills.pending)
+        }
+
+    @Test fun shortSessionAllowsManualResumeAndSkipWithoutLosingTheBreak() = exercise(dark = true) { db ->
+        clickText("开始学习")
+        clickText("查看释义")
+        clickText("不认识")
+        clickText("巩固一下")
+        clickText("不确定")
+        find("一起核对释义")
+        back()
+        clickText("先休息")
+        clickText("待巩固")
+        find("一起核对释义")
+        tap(location("继续"))
+        clickText("待巩固")
+        find("第 2 轮")
+        find("不确定")
+        clickText("跳过")
+        find("继续学习")
+        val dashboard = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+        assertEquals(1, dashboard.newCompleted)
+        assertEquals(1, dashboard.tomorrowCount)
+        assertEquals(0, dashboard.drills.pending)
+        assertEquals(1, dashboard.drills.completed)
+    }
+
     @Test fun exampleCanBeHiddenButItsEffectSurvivesExitAndReveal() = exercise(goal = 2) { db ->
         clickText("开始学习")
         clickText("看例句提示")
@@ -392,6 +457,10 @@ class LearningJourneyTest {
             automation.serviceInfo = automation.serviceInfo.apply {
                 this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
+            // On API 26 a stale main window may still expose the same label.
+            // Wait for the test book and for window focus to settle before opening.
+            find("校园与项目协作")
+            automation.waitForIdle(300, 4_000)
             clickText("Daily goal")
             waitFor("goal field") { nodes().any { it.isEditable } }
             automation.waitForIdle(300, 4_000)

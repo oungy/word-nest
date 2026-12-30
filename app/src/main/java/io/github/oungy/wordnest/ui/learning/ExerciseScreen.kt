@@ -50,7 +50,7 @@ internal fun ExerciseScreen(
     val completed = if (review) dashboard.reviewedToday else dashboard.newCompleted
     val total = if (review) completed + dashboard.dueCount else dashboard.dailyLimit
     if (word == null) {
-        ExerciseSummary(modifier, session, dashboard, busy, error, onBack, onChooseBooks, onPractice, study::start)
+        ExerciseSummary(modifier, session, dashboard, busy, error, onBack, onChooseBooks, onPractice, study::start, study::startDrills)
         return
     }
 

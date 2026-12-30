@@ -268,7 +268,7 @@ class PersonalDataTest {
         assertTrue(runCatching { repo.restore(file, preview) }.isFailure)
         assertEquals(original, library.snapshot())
         assertTrue(runCatching {
-            repo.preview(raw.replace("\"version\":4", "\"version\":9").byteInputStream(), file)
+            repo.preview(raw.replace("\"version\":5", "\"version\":9").byteInputStream(), file)
         }.exceptionOrNull() is IncompatibleBackup)
         assertTrue(runCatching { repo.preview(raw.dropLast(20).byteInputStream(), file) }.isFailure)
         file.writeText(raw)

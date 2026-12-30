@@ -9,7 +9,6 @@ import io.github.oungy.wordnest.domain.Rating
 import io.github.oungy.wordnest.domain.reading.personalReading
 import java.io.ByteArrayOutputStream
 import java.io.File
-import java.security.MessageDigest
 import java.time.LocalDate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -44,7 +43,7 @@ class CatalogUpgradeTest {
         val bytes = ByteArrayOutputStream()
         backups.export(file) { bytes }
         val raw = bytes.toString("UTF-8")
-        assertTrue(raw.contains("\"version\":4"))
+        assertTrue(raw.contains("\"version\":5"))
         val preview = backups.preview(raw.byteInputStream(), file)
         assertEquals(0, preview.books)
         backups.restore(file, preview)
@@ -86,7 +85,7 @@ class CatalogUpgradeTest {
         assertEquals(0, preview.words)
         assertEquals(1, preview.articles)
         assertEquals(article, db.journal().article(article.id))
-        assertTrue(runCatching { backups.preview(raw.replace("\"version\":4", "\"version\":2").byteInputStream(), file) }.isFailure)
+        assertTrue(runCatching { backups.preview(raw.replace("\"version\":5", "\"version\":2").byteInputStream(), file) }.isFailure)
         assertTrue(runCatching { backups.preview(raw.replace("\"notebooks\":[],", "").byteInputStream(), file) }.isFailure)
     }
 
@@ -114,23 +113,7 @@ class CatalogUpgradeTest {
         }.put("version", version)
         val tables = json.getJSONObject("tables")
         change(tables)
-        val sum = MessageDigest.getInstance("SHA-256")
-        fun add(value: Any) {
-            val bytes = value.toString().toByteArray()
-            for (shift in 24 downTo 0 step 8) sum.update((bytes.size ushr shift).toByte())
-            sum.update(bytes)
-        }
-        if (version == 3) add(version)
-        add(json.getLong("created"))
-        for (table in tables.keys()) {
-            add(table)
-            val rows = tables.getJSONArray(table)
-            for (i in 0 until rows.length()) {
-                val row = rows.getJSONArray(i)
-                for (j in 0 until row.length()) add(row.get(j))
-            }
-        }
-        return json.put("sha256", sum.digest().joinToString("") { "%02x".format(it) }).toString()
+        return json.rehashedBackup()
     }
 
     @Test fun formatThreeRestoresBeforeFirstScheduledReview() = runBlocking {
