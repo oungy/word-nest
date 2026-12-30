@@ -28,7 +28,6 @@
     <string name="ai_busy">DeepSeek 服务繁忙，请稍后再试。</string>
     <string name="ai_request">服务未接受这次请求，请检查模型或缩短问题。</string>
     <string name="ai_invalid">回复为空或格式异常，请稍后重试。</string>
-    <string name="ai_stop">回复已停止或不完整。后续提问不会带上这段未完成的问答。</string>
     <string name="ai_storage">本机数据读写失败。若密钥已失效，请重新配置。</string>
     <string name="ai_sensitive">内容中可能有密钥，请移除后再继续。</string>
     <string name="ai_thinking">正在等待回复…</string>

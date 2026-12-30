@@ -5,7 +5,7 @@
     <string name="chat_forbidden">Access denied. Check the model permissions on your account.</string>
     <string name="chat_length">The reply reached its output limit. Try a shorter question or a lower effort.</string>
     <string name="chat_select_model">Your previous model is unavailable. Choose a model to continue.</string>
-    <string name="chat_usage">Output tokens · %1$d total, %2$d for reasoning</string>
+    <string name="chat_usage">Output tokens %1$d · Reasoning tokens %2$d</string>
     <string name="chat_writing">Writing an answer…</string>
     <string name="chat_reasoning">Thinking…</string>
     <string name="chat_retry_title">Ask again</string>
