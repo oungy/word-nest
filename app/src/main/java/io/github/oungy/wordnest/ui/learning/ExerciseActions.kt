@@ -73,10 +73,10 @@ internal fun ExerciseActions(
             val focused by source.collectIsFocusedAsState()
             TextButton(
                 onClick = ask,
-                modifier = askTarget.fillMaxWidth().heightIn(min = 48.dp),
+                modifier = askTarget.fillMaxWidth().heightIn(min = 48.dp).pressFeedback(source),
                 enabled = askEnabled,
                 shape = ControlShape,
-                border = if (focused) BorderStroke(2.dp, colors.primary) else null,
+                border = if (keyboardFocus(focused)) BorderStroke(2.dp, colors.primary) else null,
                 interactionSource = source,
                 colors = ButtonDefaults.textButtonColors(disabledContentColor = colors.onSurfaceVariant),
             ) {
@@ -135,10 +135,6 @@ internal fun ExerciseSummary(
                         }
                     }
                     StudyButton(stringResource(R.string.back_to_today), onBack, main)
-                    if (dashboard.practiceActivity != null) {
-                        StudyButton(stringResource(R.string.practice), onPractice, Modifier.fillMaxWidth(),
-                            enabled = !busy, primary = false, icon = Glyph.Pen)
-                    }
                 }
                 canContinue -> {
                     StudyButton(stringResource(R.string.continue_study), { start(StudyMode.New) }, main,
@@ -159,6 +155,10 @@ internal fun ExerciseSummary(
                 StudyButton(stringResource(R.string.drills_open, dashboard.drills.pending),
                     { returning = true; onDrill() },
                     Modifier.fillMaxWidth().focusRequester(drillFocus), enabled = !busy, primary = false, icon = Glyph.Leaf)
+            }
+            if (review && dashboard.practiceActivity != null) {
+                StudyButton(stringResource(R.string.practice), onPractice, Modifier.fillMaxWidth(),
+                    enabled = !busy, primary = false, icon = Glyph.Pen)
             }
         }
     }

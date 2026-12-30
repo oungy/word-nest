@@ -4,6 +4,8 @@ import android.os.Build
 import android.view.WindowManager.LayoutParams
 import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -24,6 +26,7 @@ import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.oungy.wordnest.R
+import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.theme.ControlShape
 
@@ -120,6 +123,19 @@ internal fun ChatComposer(
                 unfocusedBorderColor = colors.outlineVariant,
             ),
         )
+        // In a short window the keyboard may obscure the entire model header.
+        // Keep this on the same line as Send so IME progress never adds a row.
+        if (shortWindow && state.service.ready && !state.busy && (state.effort != Effort.Quick || state.allowSearch)) {
+            Text(
+                listOfNotNull(
+                    state.effort.label().takeUnless { state.effort == Effort.Quick },
+                    stringResource(R.string.tutor_web_short).takeIf { state.allowSearch },
+                ).joinToString(" · "),
+                Modifier.widthIn(max = 110.dp).background(colors.primaryContainer, CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer,
+            )
+        }
         if (active) SymbolButton(Glyph.Stop, stringResource(R.string.stop), tutor::cancel, selected = true)
         else SymbolButton(Glyph.Send, stringResource(R.string.ai_send), {
             keyboard?.hide()

@@ -9,7 +9,15 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -77,6 +85,7 @@ internal fun WordNestSheet(
     useGlass: Boolean,
     onDismiss: () -> Unit,
     onExpanded: suspend () -> Unit = {},
+    headerAction: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -88,6 +97,7 @@ internal fun WordNestSheet(
     val sheetFocus = remember { FocusRequester() }
     val colors = MaterialTheme.colorScheme
     val keyboard = LocalSoftwareKeyboardController.current
+    val expanded by rememberUpdatedState(onExpanded)
     val dismiss = {
         keyboard?.hide()
         onDismiss()
@@ -102,7 +112,11 @@ internal fun WordNestSheet(
         shape = SheetShape,
         containerColor = colors.surfaceContainerHigh.copy(alpha = if (useGlass) 0.96f else 1f),
         contentColor = colors.onSurface,
-        scrimColor = Color.Black.copy(alpha = 0.39f),
+        scrimColor = Color.Black.copy(alpha = if (useGlass) .32f else .42f),
+        dragHandle = {
+            androidx.compose.foundation.layout.Box(Modifier.padding(vertical = 10.dp)
+                .width(34.dp).height(4.dp).background(colors.outline.copy(alpha = .52f), CircleShape))
+        },
     ) {
         CompositionLocalProvider(LocalContext provides localized, LocalConfiguration provides configuration) {
             val inputMode = LocalInputModeManager.current
@@ -110,7 +124,7 @@ internal fun WordNestSheet(
             LaunchedEffect(sheetState) {
                 sheetFocus.requestFocus()
                 snapshotFlow { sheetState.currentValue }.first { it == SheetValue.Expanded }
-                onExpanded()
+                expanded()
             }
             Column(
                 modifier = Modifier
@@ -127,24 +141,35 @@ internal fun WordNestSheet(
                     .focusRequester(sheetFocus)
                     .focusable()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                    .verticalScroll(rememberScrollState())
-                    .padding(start = 20.dp, end = 20.dp, bottom = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                    .padding(horizontal = 20.dp),
             ) {
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    itemVerticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = title,
-                        style = MaterialTheme.typography.headlineSmall,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    SymbolButton(Glyph.Close, stringResource(R.string.cancel), dismiss, solid = false)
+                val scroll = rememberScrollState()
+                val scrolled by remember { derivedStateOf { scroll.value > 0 } }
+                var clipped by remember(title) { mutableStateOf(false) }
+                // Anchor close and the optional contextual action. If a large title is
+                // abbreviated, keep its full text with the scrollable confirmation.
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val short = maxHeight < 340.dp
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(
+                            text = title, maxLines = if (short) 1 else 2, overflow = TextOverflow.Ellipsis,
+                            onTextLayout = { clipped = it.hasVisualOverflow },
+                            style = if (short || tightLayout()) MaterialTheme.typography.titleMedium
+                                else MaterialTheme.typography.headlineSmall,
+                            modifier = Modifier.weight(1f).semantics { heading() },
+                        )
+                        headerAction()
+                        SymbolButton(Glyph.Close, stringResource(R.string.cancel), dismiss)
+                    }
                 }
-                content()
+                androidx.compose.material3.HorizontalDivider(thickness = .6.dp,
+                    color = if (scrolled) colors.outlineVariant else Color.Transparent)
+                Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(scroll)
+                    .padding(top = 12.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                    if (clipped) Text(title, style = MaterialTheme.typography.titleMedium)
+                    content()
+                }
             }
         }
     }

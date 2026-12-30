@@ -1,12 +1,29 @@
 package io.github.oungy.wordnest.ui
 
 import android.os.SystemClock
+import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.platform.app.InstrumentationRegistry
 
 internal fun descendants(root: AccessibilityNodeInfo): Sequence<AccessibilityNodeInfo> = sequence {
     yield(root)
     for (i in 0 until root.childCount) root.getChild(i)?.let { yieldAll(descendants(it)) }
+}
+
+// Android 8 sometimes keeps the closed modal as the active window until the next
+// touch. Only fall back to the focused window, never interact with a covered one.
+internal fun focusedRoot(): AccessibilityNodeInfo? {
+    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+    automation.rootInActiveWindow?.let { return it }
+    val original = automation.serviceInfo.flags
+    val windowsFlag = AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+    if (original and windowsFlag != 0) return automation.windows.firstOrNull { it.isFocused }?.root
+    return try {
+        automation.serviceInfo = automation.serviceInfo.apply { flags = original or windowsFlag }
+        automation.windows.firstOrNull { it.isFocused }?.root
+    } finally {
+        automation.serviceInfo = automation.serviceInfo.apply { flags = original }
+    }
 }
 
 internal fun find(label: String, click: Boolean = false, timeoutMillis: Long = 12_000) {
@@ -16,7 +33,7 @@ internal fun find(label: String, click: Boolean = false, timeoutMillis: Long = 1
     var attempts = 0
     var forward = true
     while (SystemClock.uptimeMillis() < end) {
-        val root = automation.rootInActiveWindow
+        val root = focusedRoot()
         val nodes = root?.let(::descendants) ?: emptySequence()
         for (match in nodes) {
             // UiAutomation may cache the old disabled label after Compose has already

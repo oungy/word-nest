@@ -41,6 +41,7 @@ internal fun SelectionSheet(
     onConfirm: (Set<String>) -> Unit,
     searchLabel: String,
     emptyLabel: String,
+    clearLabel: String,
     error: String? = null,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
@@ -64,10 +65,12 @@ internal fun SelectionSheet(
     }
 
     WordNestPicker(title, onDismiss, actions = {
+        val clearing = draft.isEmpty() && selection.isNotEmpty()
         StudyButton(
-            label = stringResource(R.string.selection_count, draft.size),
+            label = if (clearing) clearLabel else stringResource(R.string.selection_count, draft.size),
             modifier = Modifier.fillMaxWidth(),
             enabled = canConfirm && (draft.isNotEmpty() || selection.isNotEmpty()),
+            compact = clearing,
             onClick = { keyboard?.hide(); onConfirm(draft.toSet()) },
         )
     }) {
@@ -84,6 +87,13 @@ internal fun SelectionSheet(
                     value = query, onValueChange = { query = it.take(128); target = null; state.requestScrollToItem(0) },
                     modifier = Modifier.fillMaxWidth(), label = { FieldLabel(searchLabel, stringResource(R.string.short_search)) },
                     shape = ControlShape, singleLine = true,
+                    trailingIcon = if (query.isEmpty()) null else {
+                        { SymbolButton(Glyph.Close, stringResource(R.string.clear_search), {
+                            query = ""
+                            target = null
+                            state.requestScrollToItem(0)
+                        }, solid = false) }
+                    },
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                     keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                 )

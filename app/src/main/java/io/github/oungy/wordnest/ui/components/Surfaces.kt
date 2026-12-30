@@ -1,6 +1,9 @@
 package io.github.oungy.wordnest.ui.components
 
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,6 +31,12 @@ import io.github.oungy.wordnest.ui.theme.PanelShape
 // Original 24-unit line symbols. Parsing is cached and decoration never competes
 // with the containing button's accessible label.
 internal enum class Glyph(val path: String) {
+    Tune("M3 7H6M12 7H21M3 17H12M18 17H21M12 7A3 3 0 1 1 6 7A3 3 0 1 1 12 7M18 17A3 3 0 1 1 12 17A3 3 0 1 1 18 17"),
+    Import("M8 4V3H15L20 8V20Q20 21 19 21H9Q8 21 8 20V17M15 3V8H20M2 12H14M10 8L14 12L10 16"),
+    More("M5 12a.65 .65 0 1 0 1.3 0a.65 .65 0 1 0 -1.3 0M11.35 12a.65 .65 0 1 0 1.3 0a.65 .65 0 1 0 -1.3 0M17.7 12a.65 .65 0 1 0 1.3 0a.65 .65 0 1 0 -1.3 0"),
+    Bell("M4 18H20Q18 15 18 11V9A6 6 0 0 0 6 9V11Q6 15 4 18M10 21Q12 23 14 21M12 2V3"),
+    Display("M4 17Q1 13 3 8Q6 1 14 3Q22 4 21 12Q20 16 16 15L14 15Q12 15 13 18Q14 21 11 21Q7 21 4 17M7 10H7.6M11 7H11.6M16 9H16.6"),
+    Backup("M4 12V6L7 3H17L20 6V18Q20 21 17 21H7Q4 21 4 18ZM4 8H20M12 11V17M9 14L12 17L15 14"),
     Today("M2.5 17H21.5M6 20.5H18M6 17a6 6 0 1 1 12 0M12 2V5M2 8L4 10M22 8L20 10M6 4L7 6M18 4L17 6"),
     Books("M4 5v15M8.5 3v17M13 6v14M16.5 4L21 19.5M4 7.5h4.5M4 17h4.5"),
     Read("M12 6Q7 2 2 4V18Q7 16 12 20Q17 16 22 18V4Q17 2 12 6V20"),
@@ -74,22 +83,24 @@ internal fun SymbolButton(
 ) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val surface by animateColorAsState(when {
+        selected -> colors.primaryContainer
+        solid -> colors.surfaceContainer
+        else -> colors.surfaceContainer.copy(alpha = 0f)
+    }, tween(140), label = "control surface")
     IconButton(
-        onClick = action, enabled = enabled,
-        modifier = modifier.size(48.dp).onFocusChanged { focused = it.isFocused }
-            .then(if (focused) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier)
+        onClick = action, enabled = enabled, interactionSource = source,
+        modifier = modifier.size(48.dp).pressFeedback(source, .92f).onFocusChanged { focused = it.isFocused }
+            .then(if (keyboardFocus(focused)) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier)
             .semantics { contentDescription = label },
         colors = IconButtonDefaults.iconButtonColors(
-            containerColor = when {
-                selected -> colors.primaryContainer
-                solid -> colors.surfaceContainer
-                else -> Color.Transparent
-            },
+            containerColor = surface,
             contentColor = if (selected) colors.primary else colors.onSurface,
             disabledContainerColor = if (solid) colors.surfaceVariant else Color.Transparent,
             disabledContentColor = colors.onSurfaceVariant,
         ),
-    ) { Mark(icon, filled = selected && icon == Glyph.Heart) }
+    ) { Mark(icon, filled = (selected && icon == Glyph.Heart) || icon == Glyph.Stop) }
 }
 
 @Composable
@@ -128,8 +139,8 @@ internal fun Caption(text: String, modifier: Modifier = Modifier, color: Color =
 
 @Composable
 internal fun SectionLabel(title: String) {
-    Text(title, Modifier.padding(start = 4.dp, top = 4.dp).semantics { heading() },
-        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.titleSmall)
+    Text(title, Modifier.padding(start = 4.dp, top = 6.dp).semantics { heading() },
+        color = MaterialTheme.colorScheme.onSurface, style = MaterialTheme.typography.titleMedium)
 }
 
 @Composable
@@ -138,8 +149,10 @@ internal fun Tile(
     inset: Dp = 18.dp, gap: Dp = 12.dp, content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = MaterialTheme.colorScheme
+    val elevated = color == colors.surfaceContainerHigh
     Surface(modifier.fillMaxWidth(), shape = PanelShape, color = color, contentColor = colors.onSurface,
-        border = if (color == colors.surfaceContainerHigh) BorderStroke(1.dp, colors.outlineVariant) else null) {
+        shadowElevation = if (elevated) 1.dp else 0.dp,
+        border = if (elevated) BorderStroke(.7.dp, colors.outlineVariant) else null) {
         Column(Modifier.padding(inset.coerceAtLeast(3.dp)), verticalArrangement = Arrangement.spacedBy(gap), content = content)
     }
 }
@@ -158,21 +171,18 @@ internal fun ActionRow(
     val colors = MaterialTheme.colorScheme
     val stackValue = value != null && tightLayout()
     var focused by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
     Row(
         modifier.fillMaxWidth().heightIn(min = 56.dp)
             .focusProperties { canFocus = enabled }
-            .clip(RoundedCornerShape(17.dp)).onFocusChanged { focused = it.isFocused }
-            .then(if (focused) Modifier.border(2.dp, colors.primary, RoundedCornerShape(17.dp)) else Modifier)
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .pressFeedback(source, .987f).clip(RoundedCornerShape(17.dp)).onFocusChanged { focused = it.isFocused }
+            .then(if (keyboardFocus(focused)) Modifier.border(2.dp, colors.primary, RoundedCornerShape(17.dp)) else Modifier)
+            .clickable(interactionSource = source, indication = ripple(), enabled = enabled,
+                role = Role.Button, onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (icon != null) {
-            Box(Modifier.size(38.dp).background(colors.surfaceContainer,
-                RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                Mark(icon, 21.dp, if (enabled) colors.onSurface else colors.onSurfaceVariant)
-            }
-        }
+        if (icon != null) ActionIcon(icon, enabled)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium,
                 color = if (enabled) colors.onSurface else colors.onSurfaceVariant)
@@ -180,7 +190,16 @@ internal fun ActionRow(
             if (stackValue) Text(value, color = colors.primary, style = MaterialTheme.typography.titleMedium)
         }
         if (!stackValue && value != null) Text(value, color = colors.primary, style = MaterialTheme.typography.titleMedium)
-        if (enabled) Mark(Glyph.Next, 17.dp, colors.onSurfaceVariant)
+        if (enabled) Mark(Glyph.Next, 16.dp, colors.outline)
+    }
+}
+
+@Composable
+internal fun ActionIcon(icon: Glyph, enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    Box(Modifier.size(38.dp).background(if (enabled) colors.primaryContainer else colors.surfaceContainer,
+        RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
+        Mark(icon, 21.dp, if (enabled) colors.primary else colors.onSurfaceVariant)
     }
 }
 

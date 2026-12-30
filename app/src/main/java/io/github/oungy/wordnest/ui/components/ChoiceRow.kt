@@ -1,5 +1,10 @@
 package io.github.oungy.wordnest.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.material3.ripple
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -23,7 +28,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.dp
@@ -43,6 +47,12 @@ internal fun ChoiceRow(
 ) {
     val colors = MaterialTheme.colorScheme
     var focused by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val highlight by animateColorAsState(
+        if (selected) colors.primaryContainer else colors.surfaceContainerHigh.copy(alpha = 0f),
+        tween(145), label = "selection",
+    )
+    val focusRing = keyboardFocus(focused)
     val titleColor = when {
         !enabled -> colors.onSurfaceVariant
         selected -> colors.onPrimaryContainer
@@ -51,20 +61,26 @@ internal fun ChoiceRow(
     val choice = if (multiple) {
         Modifier.toggleable(
             value = selected, enabled = enabled, role = Role.Checkbox, onValueChange = { onSelect() },
+            interactionSource = source, indication = ripple(),
         )
     } else {
-        Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect)
+        Modifier.selectable(selected = selected, enabled = enabled, role = Role.RadioButton, onClick = onSelect,
+            interactionSource = source, indication = ripple())
     }
     Row(
         modifier = modifier
             .fillMaxWidth()
             .heightIn(min = 48.dp)
-            .clip(ControlShape)
-            .background(if (selected) colors.primaryContainer else Color.Transparent)
+            .pressFeedback(source, .987f).clip(ControlShape)
+            .background(highlight)
             .onFocusChanged { focused = it.isFocused }
             .border(
-                width = if (focused) 2.dp else 1.dp,
-                color = if (focused) colors.primary else if (selected) Color.Transparent else colors.outlineVariant,
+                width = if (focusRing) 2.dp else .8.dp,
+                color = when {
+                    focusRing -> colors.primary
+                    selected -> colors.primary.copy(alpha = .34f)
+                    else -> colors.outlineVariant
+                },
                 shape = ControlShape,
             )
             .then(choice)

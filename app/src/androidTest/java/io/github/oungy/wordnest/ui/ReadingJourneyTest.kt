@@ -14,7 +14,9 @@ import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oungy.wordnest.MainActivity
 import io.github.oungy.wordnest.data.local.settings.AppearancePreferences
 import io.github.oungy.wordnest.data.local.settings.PreferencesStore
+import io.github.oungy.wordnest.data.local.study.LibraryRepository
 import io.github.oungy.wordnest.data.local.study.StudyDatabase
+import io.github.oungy.wordnest.data.local.study.WordNote
 import io.github.oungy.wordnest.data.local.study.seedFixtures
 import io.github.oungy.wordnest.data.remote.deepseek.TutorService
 import io.github.oungy.wordnest.data.security.ApiKeyStore
@@ -134,10 +136,84 @@ class ReadingJourneyTest {
     }
 
     private fun assertSaveBlocked() {
-        find("保存并阅读")
         automation.waitForIdle(250, 3000)
+        find("保存并阅读")
         val label = visible().first { it.text?.toString() == "保存并阅读" }
         assertTrue(generateSequence(label) { it.parent }.any { it.refresh() && !it.isEnabled })
+    }
+
+    @Test fun offlineWordListReturnsToFilterThenToTheArticle() = withReader(false) { _, service ->
+        clickText("我的阅读")
+        find("方便离线重读")
+        clickText("离线短文")
+        find("The Quiet Carriage")
+        capture("offline-collection")
+        clickText("The Quiet Carriage")
+        find("On the first train")
+        capture("article")
+        clickText("文章查词")
+        find("搜索") // The field uses a shorter label on narrow screens.
+        automation.waitForIdle(300, 4_000)
+        enter(visible().first { it.isEditable }, "tra")
+        clickText("train")
+        find("问问这个词")
+        capture("article-definition")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        find("清除搜索")
+        find("train")
+        clickText("清除搜索")
+        find("first")
+        clickText("取消")
+        automation.waitForIdle(350, 4_000)
+        find("On the first train")
+        assertEquals(0, service.started.get())
+    }
+
+    @Test fun removingAReadingWordFromNotebooksKeepsTheNoteAndFavorite() = withReader(true) { db, _ ->
+        val library = LibraryRepository(db)
+        val wordId = "aisle-noun"
+        val title = "旅行阅读中第一次遇到的短语和单词"
+        runBlocking {
+            library.saveNotebook(null, title, wordId)
+            library.saveNotebook(null, "车站对话", wordId)
+            library.setSaved(wordId, true)
+            db.journal().writeNote(WordNote(wordId, "An aisle seat"))
+        }
+        openTab("词本")
+        find("选择词书")
+        capture("notebooks")
+        clickText("旅行阅读")
+        clickText("词本更多操作")
+        find("重命名词本")
+        capture("notebook-actions")
+        clickText("删除词本")
+        find("学习记录都会保留")
+        clickText("取消")
+        clickText("添加或移除单词")
+        // Both the page and modal show the word. Wait for the editable list.
+        find("完成 · 1")
+        automation.waitForIdle(300, 4_000)
+        clickText("aisle")
+        capture("notebook-clear")
+        clickText("清空此词本的词条")
+        find("词本还是空的")
+        val afterOne = runBlocking { library.snapshot() }
+        assertEquals(afterOne.notebooks.single { it.name == "车站对话" }.id,
+            afterOne.memberships.single { it.wordId == wordId }.notebookId)
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
+        clickText("车站对话")
+        clickText("aisle")
+        clickText("选择所属词本")
+        find("完成 · 1")
+        automation.waitForIdle(300, 4_000)
+        clickText("车站对话")
+        clickText("移出所有词本")
+        find("这个词尚未加入词本")
+        runBlocking {
+            assertTrue(library.snapshot().memberships.none { it.wordId == wordId })
+            assertTrue(db.libraryDao().isSaved(wordId).first())
+            assertEquals("An aisle seat", db.journal().note(wordId).first())
+        }
     }
 
     @Test fun rejectedPastesBlockSaveAcrossFieldsAndTabsUntilConfirmed() = withReader(false) { db, service ->

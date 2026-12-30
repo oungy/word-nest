@@ -1,0 +1,8 @@
+<resources>
+    <string name="nav_today">今日</string>
+    <string name="nav_books">词本</string>
+    <string name="nav_read">阅读</string>
+    <string name="nav_tutor">问答</string>
+    <string name="reminder_preset">选择或输入时间，保存后生效。</string>
+    <string name="reminder_no_settings">无法打开通知设置，请在系统设置中允许拾词发送通知。</string>
+</resources>

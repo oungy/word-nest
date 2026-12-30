@@ -4,10 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -25,6 +27,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -38,7 +41,7 @@ import io.github.oungy.wordnest.ui.theme.LocalGlass
 
 // The stored ID is used for requests and historical answers. Only the header abbreviates it.
 @Composable
-private fun modelLabel(config: ServiceConfig, compact: Boolean): String {
+internal fun modelLabel(config: ServiceConfig, compact: Boolean): String {
     if (!config.ready && config.hasKey) return stringResource(R.string.effort_choose_model)
     if (!config.ready) return stringResource(if (compact) R.string.chat_model_setup_short else R.string.chat_model_setup)
     return when (config.model) {
@@ -101,6 +104,7 @@ internal fun ChatHeader(
     val backFocus = remember { FocusRequester() }
     var entered by rememberSaveable { mutableStateOf(false) }
     val modelFocus = remember { FocusRequester() }
+    val modelPress = remember { MutableInteractionSource() }
     val settingsFocus = remember { FocusRequester() }
     var choosing by rememberSaveable { mutableStateOf(false) }
     var returnToModel by rememberSaveable { mutableStateOf<Boolean?>(null) }
@@ -176,9 +180,10 @@ internal fun ChatHeader(
         })
         FlowRow(
             Modifier.weight(1f).heightIn(min = 48.dp).focusRequester(modelFocus)
-                .onFocusChanged { focused = it.isFocused }.clip(ControlShape)
-                .then(if (focused) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
-                .clickable(enabled = !state.busy, role = Role.Button, onClickLabel = label) {
+                .onFocusChanged { focused = it.isFocused }.pressFeedback(modelPress, .987f).clip(ControlShape)
+                .then(if (keyboardFocus(focused)) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
+                .clickable(enabled = !state.busy, role = Role.Button, onClickLabel = label,
+                    interactionSource = modelPress, indication = ripple()) {
                     if (!canChoose) setup(true) else {
                         closeInput()
                         choosing = true
@@ -213,8 +218,30 @@ internal fun ChatHeader(
             { closeInput(); tutor.newConversation() }, enabled = !state.busy)
         SymbolButton(Glyph.Review, stringResource(R.string.ai_history), { closeInput(); history() },
             Modifier.focusRequester(historyFocus), enabled = !state.busy)
-        SymbolButton(Glyph.Settings, stringResource(R.string.service_config), { setup(false) },
-            Modifier.focusRequester(settingsFocus))
+        if (compact || (back != null && with(LocalDensity.current) {
+                LocalWindowInfo.current.containerSize.width.toDp() < 420.dp
+            })) {
+            SymbolButton(Glyph.Tune, stringResource(R.string.service_config), { setup(false) },
+                Modifier.focusRequester(settingsFocus))
+        } else {
+            val settingsLabel = stringResource(R.string.service_config)
+            val setupPress = remember { MutableInteractionSource() }
+            var setupFocused by remember { mutableStateOf(false) }
+            Row(
+                Modifier.heightIn(min = 48.dp).focusRequester(settingsFocus)
+                    .onFocusChanged { setupFocused = it.isFocused }.pressFeedback(setupPress).clip(CircleShape)
+                    .background(colors.surfaceContainer)
+                    .then(if (keyboardFocus(setupFocused)) Modifier.border(2.dp, colors.primary, CircleShape) else Modifier)
+                    .clickable(role = Role.Button, interactionSource = setupPress, indication = ripple()) { setup(false) }
+                    .semantics { contentDescription = settingsLabel }
+                    .padding(horizontal = 11.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Mark(Glyph.Tune, 18.dp, colors.onSurfaceVariant)
+                Text("DeepSeek", style = MaterialTheme.typography.labelMedium)
+            }
+        }
     }
     if (choosing && canChoose) {
         val dismiss = {

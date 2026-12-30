@@ -4,6 +4,8 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,7 +23,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.oungy.wordnest.R
-import io.github.oungy.wordnest.data.local.settings.AppearancePreferences
+import io.github.oungy.wordnest.data.local.settings.EditPreferences
 import io.github.oungy.wordnest.data.local.study.StudyMode
 import io.github.oungy.wordnest.domain.chat.ContextSelection
 import io.github.oungy.wordnest.domain.chat.wordContext
@@ -42,7 +44,7 @@ import java.util.function.Consumer
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WordNestNavHost(
-    study: StudyViewModel, saveFailed: Boolean, update: (AppearancePreferences) -> Unit,
+    study: StudyViewModel, saveFailed: Boolean, update: (EditPreferences) -> Unit,
 ) {
     val state by study.state.collectAsStateWithLifecycle()
     val received by study.received.collectAsStateWithLifecycle()
@@ -78,7 +80,10 @@ internal fun WordNestNavHost(
     val focus = remember { TodayAction.entries.associateWith { FocusRequester() } }
     val tabFocus = remember { Destination.entries.associateWith { FocusRequester() } }
     val glass = windowBlurAvailable() && !LocalOptions.current.reduceTransparency
-    var sheetOpen by remember { mutableStateOf(false) }
+    var sheetCount by remember { mutableIntStateOf(0) }
+    val onSheetChange: (Boolean) -> Unit = remember {
+        { opened -> sheetCount = (sheetCount + if (opened) 1 else -1).coerceAtLeast(0) }
+    }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
     val showNav = drill == null && session == null && !asking && settings == null && !practice &&
         received == null && !externalReader
@@ -157,7 +162,7 @@ internal fun WordNestNavHost(
         }
     }
 
-    CompositionLocalProvider(LocalGlass provides glass, LocalSheetVisibility provides { sheetOpen = it },
+    CompositionLocalProvider(LocalGlass provides glass, LocalSheetVisibility provides onSheetChange,
         LocalBookPickerOpen provides (panel == TodayAction.Books)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val incoming = received
@@ -196,8 +201,10 @@ internal fun WordNestNavHost(
             // here as well would make the tabs move with the keyboard.
             val safeArea = if (chatVisible) WindowInsets.systemBars.union(WindowInsets.displayCutout)
                 else WindowInsets.safeDrawing
+            // The chat footer and regular pages share one position even when the IME moves.
+            val marker by animateFloatAsState(tab.ordinal.toFloat(), tween(225), label = "tab position")
             val navigation: @Composable (Boolean) -> Unit = { enabled ->
-                StudyNavigation(tab, tabFocus, enabled, tutor.operation == Operation.Reading) { next ->
+                StudyNavigation(tab, tabFocus, enabled, tutor.operation == Operation.Reading, { marker }) { next ->
                     if (next != tab) {
                         tab = next
                         returnFocus = null
@@ -206,11 +213,10 @@ internal fun WordNestNavHost(
             }
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(safeArea)
-                    .then(if (sheetOpen && glass) Modifier.blur(10.dp) else Modifier),
+                    .then(if (sheetCount > 0 && glass) Modifier.blur(9.dp) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    val width = Modifier.widthIn(max = 608.dp).fillMaxWidth()
                     val padding = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
                     val route = when {
                         currentPage != null -> "settings-" + currentPage.name
@@ -220,7 +226,11 @@ internal fun WordNestNavHost(
                         session != null -> "exercise"
                         else -> tab.name
                     }
+                    val frame = Modifier.widthIn(max = 608.dp).fillMaxWidth()
                     holder.SaveableStateProvider(route) {
+                        // Keep the editor, practice and grading bars anchored on entry and return.
+                        val anchored = chatVisible || (currentPage == null && (session != null || practice || drill != null))
+                        val width = if (anchored) frame else frame.appear()
                         val page = width.verticalScroll(rememberScrollState()).then(padding)
                         when {
                             currentPage != null -> when (currentPage) {
@@ -236,7 +246,7 @@ internal fun WordNestNavHost(
                                 }
                             }
                             asking -> ChatScreen(width, study, { open(SettingsPage.Service) }, ::closeQuestion)
-                            practice -> PracticeScreen(page, study, dashboard?.practiceActivity?.day, ::endPractice)
+                            practice -> PracticeScreen(width, study, dashboard?.practiceActivity?.day, ::endPractice)
                             drill != null -> DrillScreen(drill, state.busy, state.error,
                                 { study.answerDrill(drill, it) }, ::pauseDrill)
                             session != null && dashboard != null -> {
@@ -306,7 +316,7 @@ internal fun WordNestNavHost(
                             kotlinx.coroutines.delay(220)
                             showProgress = true
                         }
-                        if (showProgress) LinearProgressIndicator(width.align(Alignment.TopCenter))
+                        if (showProgress) LinearProgressIndicator(frame.align(Alignment.TopCenter))
                     }
                 }
                 if (showNav && !chatVisible && !WindowInsets.isImeVisible) navigation(!state.busy)

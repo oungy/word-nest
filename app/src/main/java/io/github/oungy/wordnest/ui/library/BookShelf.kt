@@ -45,7 +45,7 @@ internal fun BookShelf(
     Column(modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Spacer(Modifier.height(14.dp))
         PageTitle(stringResource(R.string.browse_books), back = back, maxLines = 2) {
-            SymbolButton(Glyph.Download, stringResource(R.string.import_book), onImport)
+            SymbolButton(Glyph.Import, stringResource(R.string.import_book), onImport, focus("import"))
         }
         Spacer(Modifier.height(8.dp))
         BookCollection(books, filter, scroll, Modifier.weight(1f), focus = focus, open = open)
@@ -163,7 +163,7 @@ internal fun BookBrowser(
                             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                             keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                             trailingIcon = if (query.isBlank()) null else {
-                                { SymbolButton(Glyph.Close, stringResource(R.string.cancel), { changeQuery("") }, solid = false) }
+                                { SymbolButton(Glyph.Close, stringResource(R.string.clear_search), { changeQuery("") }, solid = false) }
                             })
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             PackFilter.entries.forEach { option ->

@@ -40,6 +40,7 @@ class TutorJourneyTest {
     private class LocalReplies : TutorService {
         var chats = 0
         var stories = 0
+        @Volatile var checks = 0
         var longReply = false
         val requests = mutableListOf<String>()
         override suspend fun models(key: String) = listOf("ui-fixture")
@@ -57,12 +58,13 @@ class TutorJourneyTest {
             onSearching(false)
             val first = "quiet 是形容词，常用来形容环境安静。"
             val second = "quite 是副词，可以表示程度。"
-            val text = first + "\n\n" + second
+            val cited = first + "\n\n" + second
+            val text = if (longReply) cited + "\n\n" + "A quiet afternoon.\n".repeat(48) else cited
             onPart(text)
             return text to WebEvidence(SearchOutcome.Cited, listOf(
                 Citation("https://english.example.org/quiet", "Quiet · 形容词的用法", "2026-06-12", 0, first.length),
                 Citation("https://dictionary.example.com/quite", "Quite · 程度副词", null,
-                    first.length + 2, text.length),
+                    first.length + 2, cited.length),
             ))
         }
 
@@ -83,6 +85,10 @@ class TutorJourneyTest {
         override suspend fun complete(
             key: String, model: String, prompt: Prompt, reading: Boolean, onPart: (String) -> Unit,
         ): String {
+            if (prompt.messages.singleOrNull()?.text?.contains("noun nest") == true) {
+                if (++checks == 1) awaitCancellation()
+                return "A robin built a nest."
+            }
             check(prompt.messages.any { it.text.contains("aisle") })
             requests.add(model)
             if (longReply) return (1..48).joinToString("\n\n") { "Example $it. Please keep the aisle clear." }
@@ -268,6 +274,92 @@ class TutorJourneyTest {
         find("深入")
         assertTrue(button("允许搜索") == null)
         assertEquals(listOf(Effort.High), service.searched)
+        assertTrue(service.efforts.isEmpty())
+        if (!night && InstrumentationRegistry.getArguments().getString("wordnestLinks") == "yes") {
+            service.longReply = true
+            clickText("quiet 和 quite")
+            clickText("Flash")
+            clickText("本次允许搜索")
+            clickText("发送")
+            find("[1]")
+            automation.waitForIdle(450, 4_000)
+            fun position(): Int {
+                val paragraph = nodes().first { it.text?.contains("[1]") == true }
+                return Rect().also(paragraph::getBoundsInScreen).top
+            }
+            val start = position()
+            tapInlineReference("[1]")
+            find("english.example.org")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+            find("AI 讲解可能有误")
+            automation.waitForIdle(450, 4_000)
+            assertTrue(button("查看来源（2）") == null)
+            assertEquals(start, position())
+        }
+    }
+
+    @Test fun serviceCheckCanStopAndShowsItsOwnReplyNextToTheTrigger() = withTutor { _, service ->
+        clickText("问答")
+        clickText("DeepSeek 设置")
+        clickText("发送测试问题")
+        find("正在等待测试回复")
+        waitUntil("One test request") { service.checks == 1 }
+        clickText("停止")
+        find("已停止本次请求")
+        clickText("发送测试问题")
+        find("A robin built a nest.")
+        assertEquals(2, service.checks)
+        assertTrue(service.requests.isEmpty())
+    }
+
+    @Test fun longRetryOnlySearchesWhenActuallyConfirmed() = withTutor(listOf("deepseek-flash")) { _, service ->
+        clickText("问答")
+        find("开启联网搜索")
+        writeQuestion("quiet,\n".repeat(18) + "the final line")
+        clickText("发送")
+        find("正在思考")
+        clickText("停止")
+        find("未完成的回复")
+        clickText("重试")
+        find("展开完整问题")
+        captureFixture("retry-long")
+        clickText("展开完整问题")
+        find("收起问题")
+        clickText("收起问题")
+        clickText("允许这次重试联网搜索")
+        find("本次重试允许搜索")
+        back()
+        waitUntil("Cancel returns to the retry button") { button("重试")?.isEnabled == true }
+        assertTrue(service.searched.isEmpty())
+        clickText("重试")
+        find("本次重试不开启搜索")
+        clickText("允许这次重试联网搜索")
+        find("本次重试允许搜索")
+        clickText("确认发送")
+        find("正在搜索")
+        clickText("停止")
+        assertEquals(listOf(Effort.Quick), service.searched)
+        assertEquals(listOf(Effort.Quick), service.efforts)
+    }
+
+    @Test fun maximumEffortIsVisibleBeforeSendingWithKeyboard() = withTutor(listOf("deepseek-flash")) { keys, service ->
+        clickText("问答")
+        clickText("quiet 和 quite")
+        clickText("Flash")
+        clickText("最高")
+        waitUntil("Model sheet closed") { button("最高")?.isEnabled == true && button("发送")?.isEnabled == true }
+        assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_CLICK))
+        automation.waitForIdle(500, 4_000)
+        find("最高")
+        captureFixture("effort-keyboard")
+        val send = Rect().also(checkNotNull(button("发送"))::getBoundsInScreen)
+        if (instrumentation.targetContext.resources.configuration.screenHeightDp < 480) {
+            assertTrue("Max effort stays next to send in a short window", nodes().any {
+                it.text?.contains("最高") == true &&
+                    Rect().also(it::getBoundsInScreen).let { box -> box.centerY() in send.top..send.bottom }
+            })
+        }
+        assertEquals(Effort.Max, keys.preferredEffort())
         assertTrue(service.efforts.isEmpty())
     }
 
@@ -479,6 +571,7 @@ class TutorJourneyTest {
         withTutor(listOf("deepseek-v4-flash", "deepseek-flash")) { keys, service ->
             clickText("问答")
             clickText("V4 Flash")
+            clickText("切换模型")
             find("此版本不支持联网搜索")
             find("提问时可按次允许搜索")
             captureFixture("flash-pair")

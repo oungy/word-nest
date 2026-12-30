@@ -4,7 +4,7 @@
     <string name="appearance">Appearance</string>
     <string name="go_back">Back</string>
     <string name="theme_label">Theme</string>
-    <string name="theme_system">Follow system</string>
+    <string name="theme_system">System</string>
     <string name="theme_light">Light</string>
     <string name="theme_dark">Dark</string>
     <string name="reduce_transparency">Reduce transparency</string>
@@ -14,7 +14,6 @@
     <string name="search_books">Search books</string>
     <string name="no_books_found">No wordbooks match this search.</string>
     <string name="cancel">Cancel</string>
-    <string name="apply_selection">Done</string>
     <string name="today">Today</string>
     <string name="book_name_separator">", "</string>
     <string name="next_plan_settings">Finish the queued words first. Your next words will come from your new selection.</string>

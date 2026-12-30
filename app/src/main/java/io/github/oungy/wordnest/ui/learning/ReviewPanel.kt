@@ -37,27 +37,24 @@ internal fun ReviewPanel(
     val due = dashboard.dueCount
     val reviewed = dashboard.reviewedToday
     val overdue = dashboard.overdueCount
-    val done = due == 0 && dashboard.hasReviewSchedule
+    val done = due == 0 && reviewed > 0
     val status = when {
-        due == 0 && !done -> stringResource(R.string.no_reviews_due)
         reviewed > 0 -> stringResource(R.string.now_reviewed, reviewed)
-        done -> stringResource(R.string.end_review)
+        due == 0 -> stringResource(R.string.no_reviews_due)
         else -> null
     }
     val late = if (overdue > 0) stringResource(R.string.review_overdue, overdue) else null
-    Tile(inset = 0.dp, gap = 0.dp) {
-        ActionRow(
-            title = stringResource(R.string.review_title),
-            onClick = start, modifier = if (due > 0) modifier else Modifier,
-            icon = if (done) Glyph.Check else Glyph.Review,
-            detail = listOfNotNull(status, late).joinToString(" · "),
-            value = if (due > 0) pluralStringResource(R.plurals.reviews_due, due, due) else null,
-            enabled = due > 0 && enabled,
-        )
-        if (dashboard.hasReviewSchedule) {
-            Line()
-            ScheduleLink(dashboard, if (done) modifier else Modifier)
-        }
+    ActionRow(
+        title = stringResource(R.string.review_title),
+        onClick = start, modifier = if (due > 0) modifier else Modifier,
+        icon = if (done) Glyph.Check else Glyph.Review,
+        detail = listOfNotNull(status, late).joinToString(" · ").ifEmpty { null },
+        value = if (due > 0) pluralStringResource(R.plurals.reviews_due, due, due) else null,
+        enabled = due > 0 && enabled,
+    )
+    if (dashboard.hasReviewSchedule) {
+        Line()
+        ScheduleLink(dashboard, if (due == 0) modifier else Modifier)
     }
 }
 
@@ -72,9 +69,9 @@ private fun ScheduleLink(dashboard: StudyDashboard, modifier: Modifier) {
     RestoreSheetFocus(open, requester)
     TextButton(
         onClick = { open = true }, interactionSource = source, shape = ControlShape,
-        modifier = modifier.focusRequester(requester).fillMaxWidth().heightIn(min = 48.dp),
+        modifier = modifier.focusRequester(requester).fillMaxWidth().heightIn(min = 48.dp).pressFeedback(source),
         contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-        border = if (focused) BorderStroke(2.dp, colors.primary) else null,
+        border = if (keyboardFocus(focused)) BorderStroke(2.dp, colors.primary) else null,
     ) {
         FlowRow(
             Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,

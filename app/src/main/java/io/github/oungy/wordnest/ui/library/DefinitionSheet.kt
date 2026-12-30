@@ -33,7 +33,21 @@ internal fun DefinitionSheet(
     }
     var selected by rememberSaveable(query) { mutableIntStateOf(0) }
     val word = rows?.getOrNull(selected)
-    WordNestSheet(query, LocalGlass.current, dismiss) {
+    val count = rows.orEmpty().size
+    val title = if (word != null && count > 1) "$query  ·  ${word.partOfSpeech}  ${selected + 1}/$count" else query
+    WordNestSheet(title, LocalGlass.current, dismiss, headerAction = {
+        if (word != null) key(word.id) {
+            val saved by remember { study.database.libraryDao().isSaved(word.id) }
+                .collectAsStateWithLifecycle(initialValue = null)
+            val label = when {
+                saved == true -> R.string.library_unsave
+                word.id.startsWith("atlas-") && target == null -> R.string.lookup_favorite
+                else -> R.string.library_save_word
+            }
+            SymbolButton(Glyph.Heart, stringResource(label), { study.saveWord(word, saved != true) },
+                enabled = saved != null && !studyState.busy, selected = saved == true)
+        }
+    }) {
         when {
             failed -> StudyStatus(StudyError.Load)
             rows == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -47,25 +61,17 @@ internal fun DefinitionSheet(
                 if (!query.equals(word.spelling, ignoreCase = true)) {
                     Caption(stringResource(R.string.lookup_form, word.spelling))
                 }
-                if (rows.orEmpty().size > 1) {
+                if (count > 1) {
                     rows.orEmpty().forEachIndexed { index, entry ->
                         ChoiceRow(entry.partOfSpeech + "  " + entry.definitionForLocale(),
                             selected = index == selected, onSelect = { selected = index })
                     }
                 }
                 key(word.id) {
-                    val saved by remember { study.database.libraryDao().isSaved(word.id) }
-                        .collectAsStateWithLifecycle(initialValue = null)
                     val atlas = word.id.startsWith("atlas-")
                     if (atlas) Caption(stringResource(R.string.book_atlas))
                     DictionaryCard(word)
                     StudyStatus(studyState.error)
-                    StudyButton(stringResource(when {
-                        saved == true -> R.string.library_unsave
-                        atlas && target == null -> R.string.lookup_favorite
-                        else -> R.string.library_save_word
-                    }), { study.saveWord(word, saved != true) }, Modifier.fillMaxWidth(),
-                        enabled = saved != null && !studyState.busy, icon = Glyph.Heart)
                 }
             }
         }

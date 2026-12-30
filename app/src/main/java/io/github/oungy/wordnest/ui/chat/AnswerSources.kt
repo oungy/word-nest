@@ -4,11 +4,13 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -17,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.LinkAnnotation
 import androidx.compose.ui.text.SpanStyle
@@ -60,7 +63,18 @@ internal fun AnswerWithSources(message: Exchange) {
     val colors = MaterialTheme.colorScheme
     var selected by remember(message.id) { mutableStateOf<Int?>(null) }
     val focus = remember { FocusRequester() }
-    RestoreSheetFocus(selected != null, focus)
+    // Focusing "All sources" for an inline citation would scroll a long answer to its end.
+    // Only restore keyboard focus when the corresponding link itself had focus.
+    RestoreSheetFocus(selected == 0, focus)
+    val links = remember { FocusRequester() }
+    var returnToLink by remember { mutableStateOf(false) }
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(selected, windowFocused) {
+        if (selected == null && returnToLink && windowFocused) {
+            links.restoreFocusedChild()
+            returnToLink = false
+        }
+    }
     val answer = remember(message, colors) {
         val style = TextLinkStyles(
             style = SpanStyle(color = colors.primary, fontWeight = FontWeight.SemiBold),
@@ -74,14 +88,17 @@ internal fun AnswerWithSources(message: Exchange) {
                     val number = sources.indexOfFirst { it.first().url == ref.url } + 1
                     val start = length
                     append("\u00a0[$number]")
-                    addLink(LinkAnnotation.Clickable(number.toString(), style) { selected = number }, start, length)
+                    addLink(LinkAnnotation.Clickable(number.toString(), style) {
+                        returnToLink = links.saveFocusedChild()
+                        selected = number
+                    }, start, length)
                 }
                 offset = end
             }
             append(message.answer.substring(offset))
         }
     }
-    SelectionContainer { Text(answer) }
+    SelectionContainer(Modifier.focusRequester(links).focusGroup()) { Text(answer) }
     // A full-size target provides an alternative to hitting a small inline link.
     StudyButton(stringResource(R.string.web_sources, sources.size), { selected = 0 },
         Modifier.fillMaxWidth().focusRequester(focus), primary = false, icon = Glyph.Read)

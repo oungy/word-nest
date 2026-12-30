@@ -14,6 +14,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.InputMode
@@ -152,9 +154,9 @@ private fun DrillLink(
     val colors = MaterialTheme.colorScheme
     val hint = stringResource(description)
     TextButton(
-        click, modifier.testTag(tag).heightIn(min = 48.dp).semantics { contentDescription = hint },
+        click, modifier.testTag(tag).heightIn(min = 48.dp).pressFeedback(source).semantics { contentDescription = hint },
         enabled = enabled, interactionSource = source, shape = ControlShape,
-        border = if (focused) BorderStroke(2.dp, colors.primary) else null,
+        border = if (keyboardFocus(focused)) BorderStroke(2.dp, colors.primary) else null,
         colors = ButtonDefaults.textButtonColors(
             contentColor = colors.onSurfaceVariant,
             disabledContainerColor = colors.surfaceVariant, disabledContentColor = colors.onSurfaceVariant,
@@ -190,18 +192,28 @@ internal fun DrillProgress(
             horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp),
         ) {
             Box(
-                Modifier.size(18.dp).then(if (done) Modifier.background(ink, CircleShape)
+                Modifier.size(22.dp).then(if (done) Modifier.background(ink, CircleShape)
                     else Modifier.border(if (current) 2.dp else 1.dp, ink, CircleShape)),
                 contentAlignment = Alignment.Center,
             ) {
-                if (done) Mark(Glyph.Check, 14.dp, colors.onPrimary)
-                else if (current) Box(Modifier.size(5.dp).background(ink, CircleShape))
+                if (done) Mark(Glyph.Check, 16.dp, colors.onPrimary)
+                else if (current) Box(Modifier.size(8.dp).background(ink, CircleShape))
             }
             Text(stringResource(label), style = MaterialTheme.typography.bodySmall,
                 color = ink, textAlign = TextAlign.Center)
         }
     }
-    Row(Modifier.fillMaxWidth()) {
+    Row(Modifier.fillMaxWidth().drawBehind {
+        val step = size.width / 3
+        val inset = 17.dp.toPx()
+        val y = 11.dp.toPx()
+        if (step > inset * 2) repeat(2) { i ->
+            val origin = (i + .5f) * step
+            val done = if (i == 0) recognized else recalled
+            drawLine(if (done) colors.primary.copy(alpha = .55f) else colors.outlineVariant,
+                Offset(origin + inset, y), Offset(origin + step - inset, y), 1.5.dp.toPx())
+        }
+    }) {
         Step(R.string.drill_meaning, recognized, activeRecall == false)
         Step(R.string.drill_recall, recalled, activeRecall == true)
         Step(R.string.drill_review, reviewed, false)

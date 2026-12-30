@@ -1,0 +1,4 @@
+<resources>
+    <string name="save_daily_target">保存目标</string>
+    <string name="hint_timing">使用提示后，这个词明天会再复习。</string>
+</resources>

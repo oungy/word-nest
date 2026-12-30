@@ -3,7 +3,7 @@
     <string name="recall_resumed">请按上次查看释义前的回想情况选择</string>
     <string name="recall_guide">「模糊」表示自己想对了，但有些吃力。</string>
     <string name="practice_recent">取自上次学习</string>
-    <string name="practice_recent_hint">从上次学习的词中选取，最多 20 词，不改变复习日期。</string>
+    <string name="practice_recent_hint">取自上次学习，最多 20 词，不改复习日期。</string>
     <string name="review_schedule">复习安排</string>
     <string name="review_week">未来 7 天</string>
     <string name="review_tomorrow">明天</string>
@@ -12,7 +12,7 @@
     <plurals name="review_day_count">
         <item quantity="other">%1$s，%2$d 词待复习</item>
     </plurals>
-    <string name="review_forecast_note">只统计已排到各天的词。今天作答后，数量会更新。</string>
+    <string name="review_forecast_note">仅统计已安排的词，作答后自动更新。</string>
     <string name="review_order">逾期的词排在前面，同一天到期的先复习较难的。可以随时退出，稍后接着复习。</string>
     <string name="review_recall_title">怎样选择评分？</string>
     <string name="review_recall">先在心里作答，再查看释义。独立想对选「记得」，想对但吃力选「模糊」，看了答案才想起选「不认识」或「忘记」。</string>

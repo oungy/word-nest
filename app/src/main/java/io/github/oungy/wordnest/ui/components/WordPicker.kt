@@ -10,6 +10,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -100,7 +102,13 @@ internal fun WordPicker(
     WordNestPicker(stringResource(R.string.new_target), onDismiss, actions = {
         StudyButton(
             stringResource(R.string.pick_show, selected.size),
-            { keyboard?.hide(); accept(selection) }, Modifier.fillMaxWidth(), icon = Glyph.Check,
+            {
+                // A fast edit can precede the DAO result and the next enabled-state frame.
+                if (selected.isNotEmpty() && selection.map { it.id } == selected) {
+                    keyboard?.hide()
+                    accept(selection)
+                }
+            }, Modifier.fillMaxWidth(), icon = Glyph.Check,
             enabled = selected.isNotEmpty() && selection.map { it.id } == selected,
         )
     }) {
@@ -122,14 +130,23 @@ internal fun WordPicker(
                     OutlinedTextField(
                         value = query, onValueChange = { query = it.take(96) }, singleLine = true, shape = ControlShape,
                         label = { FieldLabel(stringResource(R.string.library_search_words), stringResource(R.string.short_search)) }, modifier = Modifier.fillMaxWidth(),
+                        trailingIcon = if (query.isEmpty()) null else {
+                            { SymbolButton(Glyph.Close, stringResource(R.string.clear_search), { query = "" }, solid = false) }
+                        },
                         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                         keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
                     )
                     if (selection.isNotEmpty()) {
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        val chips = rememberLazyListState()
+                        if (chips.canScrollBackward || chips.canScrollForward) {
+                            Caption(stringResource(R.string.picker_scroll_hint))
+                        }
+                        LazyRow(Modifier.fillMaxWidth(), state = chips, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                             items(selection, key = { it.id }) { word ->
+                                val remove = stringResource(R.string.picker_remove, word.spelling)
                                 InputChip(true, { selected = selected - word.id }, { Text(word.spelling) },
-                                    modifier = Modifier.heightIn(min = 48.dp), shape = ControlShape,
+                                    modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = remove },
+                                    shape = ControlShape,
                                     trailingIcon = { Mark(Glyph.Close, 14.dp) },
                                     colors = InputChipDefaults.inputChipColors(selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                                         selectedLabelColor = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -146,7 +163,10 @@ internal fun WordPicker(
             items(rows.orEmpty().take(limit), key = { "word/" + it.id }) { word ->
                 val active = word.id in selected
                 ChoiceRow(word.spelling, active, {
-                    selected = if (active) selected - word.id else selected + word.id
+                    when {
+                        word.id in selected -> selected = selected - word.id
+                        selected.size < 12 -> selected = selected + word.id
+                    }
                 }, description = word.definitionForLocale(), multiple = true, enabled = active || selected.size < 12)
             }
             if (rows != null && rows.size > limit) item {

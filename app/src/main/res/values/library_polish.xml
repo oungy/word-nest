@@ -1,0 +1,11 @@
+<resources>
+    <string name="clear_search">Clear search</string>
+    <string name="notebook_actions">More notebook actions</string>
+    <string name="notebook_clear_words">Clear words from this notebook</string>
+    <string name="notebook_remove_all">Remove from all notebooks</string>
+    <string name="picker_scroll_hint">Swipe to see more. Tap a word to remove it.</string>
+    <string name="picker_remove">Remove %1$s</string>
+    <string name="reading_setup_hint">Set up DeepSeek to generate stories. You can paste or read offline anytime.</string>
+    <string name="article_lookup">Look up words in this article</string>
+    <string name="article_search">Search article words</string>
+</resources>

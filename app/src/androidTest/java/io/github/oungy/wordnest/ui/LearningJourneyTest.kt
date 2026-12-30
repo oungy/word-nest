@@ -41,6 +41,21 @@ class LearningJourneyTest {
     private val context = instrumentation.targetContext
     private val automation get() = instrumentation.uiAutomation
 
+    private fun proof(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("wordnestProof") != "yes") return
+        // UI automation can be idle before a Compose animation emits its last frame.
+        SystemClock.sleep(420)
+        automation.waitForIdle(220, 4_000)
+        val bitmap = requireNotNull(automation.takeScreenshot())
+        try {
+            java.io.File(context.cacheDir, "proof-$name.png").outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
+
     private fun exercise(
         dark: Boolean = false, longCard: Boolean = false, review: Boolean = false, goal: Int = 1,
         language: String = "zh-CN", initialBooks: Set<String> = setOf(CampusPackId),
@@ -145,11 +160,17 @@ class LearningJourneyTest {
     private fun back() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
 
     @Test fun restAndReenterAllowsTheSecondAndThirdWordWithoutAnotherReminder() = exercise { db ->
+        find("暂无到期词汇")
+        proof("today-light")
         clickText("开始学习")
         clickText("查看释义")
         clickText("记得")
         waitFor("rest") { node("先休息") != null }
         clickText("先休息")
+        find("暂无到期词汇")
+        assertNull(node("今天已复习完"))
+        find("复习安排")
+        proof("today-goal-met")
         clickText("继续学习")
         find("deadline")
         clickText("查看释义")
@@ -189,6 +210,7 @@ class LearningJourneyTest {
             repeat(3) { answer("记得") }
             find("日内巩固")
             find("选出最贴切的释义")
+            proof("drill-options")
             clickText("日程表，时间安排")
             find("选对了")
             assertNull(node("今天跳过这个词的巩固"))
@@ -197,6 +219,7 @@ class LearningJourneyTest {
             repeat(5) { answer("记得") }
             find("揭晓单词")
             find("____")
+            proof("drill-cloze")
             val semantics = nodes().flatMap { listOfNotNull(it.text, it.contentDescription) }
             for (hidden in listOf("schedule", "问问这个词", "发音", "看例句提示")) {
                 assertFalse(semantics.any { it.contains(hidden, ignoreCase = true) })
@@ -207,6 +230,7 @@ class LearningJourneyTest {
             find("discuss")
             back()
             find("明天预计 1 词")
+            proof("today-progress")
             withDialogWindows {
                 clickText("复习安排")
                 find("巩固回顾")
@@ -267,11 +291,15 @@ class LearningJourneyTest {
 
     @Test fun exampleCanBeHiddenButItsEffectSurvivesExitAndReveal() = exercise(goal = 2) { db ->
         clickText("开始学习")
+        find("使用提示后，这个词明天会再复习")
+        proof("learn-before-hint")
         clickText("看例句提示")
         find("借助提示，明天再练")
+        assertNull(node("使用提示后，这个词明天会再复习。"))
         clickText("收起例句提示")
         clickText("查看释义")
         find("记得")
+        proof("learn-revealed")
         back()
         clickText("开始学习")
         find("借助提示，明天再练")
@@ -292,8 +320,11 @@ class LearningJourneyTest {
     @Test fun scheduleIsReadOnlyAndKeyboardFocusReturnsWhenDismissed() =
         exercise(dark = true, review = true, goal = 3) { db ->
             withDialogWindows {
+                find("还剩 3 词")
+                proof("today-dark")
                 clickText("复习安排")
                 find("未来 7 天")
+                proof("schedule-dark")
                 find("明天")
                 find("模糊")
                 instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
@@ -302,6 +333,8 @@ class LearningJourneyTest {
             // On a scrolled phone the link "复习安排" may be visible before the title "复习".
             clickText("还剩 3 词")
             clickText("查看释义")
+            find("忘记")
+            proof("review-dark")
             clickText("模糊")
             find("1 / 3")
             back()
@@ -325,6 +358,7 @@ class LearningJourneyTest {
             find("Unsure means")
             clickText("Know")
             clickText("Take a break")
+            find("No words due for review")
             withDialogWindows {
                 clickText("Review schedule")
                 find("Next 7 days")
@@ -346,6 +380,13 @@ class LearningJourneyTest {
         clickText("忘记")
         find("今天已复习完")
         find("明天预计 1 词")
+        find("巩固一下 · 1 词")
+        proof("review-complete")
+        find("拼写加练")
+        // Only compare coordinates when both controls are visible at once.
+        if (node("巩固一下 · 1 词") != null) {
+            assertTrue(location("巩固一下 · 1 词").top < location("拼写加练").top)
+        }
         val date = LocalDate.now()
         val repo = StudyRepository(db, context.assets)
         val before = runBlocking { repo.dashboard(date) }
@@ -360,6 +401,7 @@ class LearningJourneyTest {
         assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
         clickText("核对拼写")
         find("拼写正确")
+        proof("spelling-feedback")
         clickText("结束练习")
         find("答对 1 / 1 词")
         clickText("返回今日")
@@ -368,6 +410,52 @@ class LearningJourneyTest {
         assertEquals(before, runBlocking { repo.dashboard(date) })
         assertEquals(state, runBlocking { db.studyDao().reviewState(id) })
         assertEquals(listOf("Forgot", "Forgot"), runBlocking { db.studyDao().eventsFor(id).map { it.rating } })
+    }
+
+    @Test fun longPracticePinsInputAndSubmitWhileTheClueScrolls() = exercise(longCard = true) { _ ->
+        clickText("开始学习")
+        clickText("查看释义")
+        clickText("记得")
+        clickText("先休息")
+        clickText("拼写加练")
+        waitFor("empty spelling disabled") { button("核对拼写")?.isEnabled == false }
+        // Measure the anchored controls after the destination finishes entering.
+        automation.waitForIdle(350, 4_000)
+        val pinned = location("核对拼写")
+        val input = nodes().first { it.isEditable }
+        val original = Rect().also { input.getBoundsInScreen(it) }
+        val scroll = nodes().first { it.isScrollable }
+        assertTrue(scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+        automation.waitForIdle(350, 4_000)
+        assertEquals(pinned, location("核对拼写"))
+        assertEquals(original, Rect().also { box -> nodes().first { it.isEditable }.getBoundsInScreen(box) })
+        withDialogWindows {
+            waitFor("focus spelling") {
+                nodes().firstOrNull { it.isEditable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            }
+            waitFor("spelling field focused") { nodes().any { it.isEditable && it.isFocused } }
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "schedule")
+            }
+            assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            automation.waitForIdle(500, 4_000)
+            assertReachable("核对拼写")
+            val area = Rect().also { requireNotNull(button("核对拼写")).getBoundsInScreen(it) }
+            automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.let { keyboard ->
+                assertFalse(Rect.intersects(area, Rect().also { keyboard.getBoundsInScreen(it) }))
+            }
+            proof("spelling-ime")
+            clickText("核对拼写")
+            find("拼写正确")
+            automation.waitForIdle(450, 4_000)
+            assertReachable("结束练习")
+            val finish = location("结束练习")
+            assertTrue(nodes().first { it.isScrollable }.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+            automation.waitForIdle(350, 4_000)
+            assertEquals(finish, location("结束练习"))
+            clickText("结束练习")
+            find("答对 1 / 1 词")
+        }
     }
 
     private fun assertRatingButtonsAreNeutral() {
@@ -392,6 +480,8 @@ class LearningJourneyTest {
     @Test fun longCardKeepsActionsInPlaceAndAskRestoresTheReadingPosition() =
         exercise(dark = true, longCard = true, goal = 2) { _ ->
             clickText("开始学习")
+            find("查看释义")
+            automation.waitForIdle(350, 4_000)
             val reveal = location("查看释义")
             clickText("查看释义")
             val rating = location("不认识")
@@ -487,18 +577,18 @@ class LearningJourneyTest {
             clickText("Daily goal")
             waitFor("goal field") { nodes().any { it.isEditable } }
             automation.waitForIdle(300, 4_000)
-            assertReachable("Done")
+            assertReachable("Save goal")
             waitFor("goal field accepts focus") {
                 nodes().firstOrNull { it.isEditable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             }
             waitFor("goal input focused") { nodes().any { it.isEditable && it.isFocused } }
             automation.waitForIdle(500, 4_000)
-            assertReachable("Done")
+            assertReachable("Save goal")
             val keyboard = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
             if (keyboard != null) {
-                val area = Rect().also { requireNotNull(button("Done")).getBoundsInScreen(it) }
+                val area = Rect().also { requireNotNull(button("Save goal")).getBoundsInScreen(it) }
                 val ime = Rect().also { keyboard.getBoundsInScreen(it) }
-                assertFalse("Done $area hidden by keyboard $ime", Rect.intersects(area, ime))
+                assertFalse("Save goal $area hidden by keyboard $ime", Rect.intersects(area, ime))
             }
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
             waitFor("goal focus restored") { button("Daily goal")?.isFocused == true }
@@ -551,12 +641,19 @@ class LearningJourneyTest {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
             assertTrue(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            if (text.isNotEmpty()) waitFor("goal field reflects $text") {
+                nodes().any { it.isEditable && it.text?.toString() == text.take(9) }
+            }
         }
-        setGoal("0")
-        waitFor("invalid goal") { nodes().any { it.text?.contains("整数") == true } }
-        assertFalse(requireNotNull(button("完成")).isEnabled)
+        for (value in listOf("", "0", "00000001234", "201")) {
+            setGoal(value)
+            waitFor("invalid goal $value") { button("保存目标")?.isEnabled == false }
+        }
+        proof("goal-invalid")
+        setGoal("200")
+        waitFor("maximum goal enabled") { button("保存目标")?.isEnabled == true }
         setGoal("1")
-        clickText("完成")
+        clickText("保存目标")
         find("/  1")
         clickText("开始学习")
         find("schedule")
@@ -760,6 +857,7 @@ class LearningJourneyTest {
         assertReachable("选择词书")
         assertReachable("导入词表")
         // A touch can open the dialog before the first hardware key (Escape).
+        automation.waitForIdle(350, 4_000)
         tap(location("选择词书"))
         find("完成 · 1")
         val originalFlags = automation.serviceInfo.flags

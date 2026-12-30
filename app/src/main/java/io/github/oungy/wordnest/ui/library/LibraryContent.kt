@@ -1,16 +1,24 @@
 package io.github.oungy.wordnest.ui.library
 
 import androidx.annotation.StringRes
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
@@ -62,10 +70,19 @@ internal fun LibraryHome(
     }
     SectionLabel(stringResource(R.string.library_records))
     Tile(inset = 0.dp, gap = 0.dp) {
-        LibraryGroup.entries.filter { it != LibraryGroup.All }.forEachIndexed { i, group ->
+        val records = LibraryGroup.entries.filter { it != LibraryGroup.All }
+        if (tightLayout()) {
+            records.forEachIndexed { i, group ->
+                if (i > 0) Line()
+                ActionRow(stringResource(group.title), { onGroup(group) }, focusTarget(group.name),
+                    icon = group.icon, value = counts.getValue(group).toString())
+            }
+        } else records.chunked(2).forEachIndexed { i, pair ->
             if (i > 0) Line()
-            ActionRow(stringResource(group.title), { onGroup(group) }, focusTarget(group.name),
-                icon = group.icon, value = counts.getValue(group).toString())
+            Row(Modifier.fillMaxWidth()) {
+                for (group in pair) RecordShortcut(group, counts.getValue(group),
+                    focusTarget(group.name).weight(1f)) { onGroup(group) }
+            }
         }
     }
     SectionLabel(stringResource(R.string.library_notebooks))
@@ -79,6 +96,26 @@ internal fun LibraryHome(
             ActionRow(book.name, { onNotebook(book.id) }, focusTarget(book.id), icon = Glyph.Note,
                 value = (memberships[book.id] ?: 0).toString())
         }
+    }
+}
+
+@Composable
+private fun RecordShortcut(group: LibraryGroup, count: Int, modifier: Modifier, open: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val source = remember { MutableInteractionSource() }
+    var focused by remember { mutableStateOf(false) }
+    Column(modifier.focusProperties { canFocus = true }.pressFeedback(source).clip(ControlShape)
+        .onFocusChanged { focused = it.isFocused }
+        .then(if (keyboardFocus(focused)) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
+        .clickable(source, ripple(), role = Role.Button, onClick = open)
+        .padding(horizontal = 16.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Mark(group.icon, 19.dp, colors.primary)
+            Text(stringResource(group.title), Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+            Mark(Glyph.Next, 14.dp, colors.outline)
+        }
+        Text(count.toString(), style = MaterialTheme.typography.headlineSmall)
     }
 }
 

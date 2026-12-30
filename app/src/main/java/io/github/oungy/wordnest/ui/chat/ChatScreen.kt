@@ -1,9 +1,13 @@
 package io.github.oungy.wordnest.ui.chat
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -16,6 +20,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.oungy.wordnest.R
@@ -108,6 +113,9 @@ internal fun ChatScreen(
                                 Text(stringResource(R.string.ai_empty_title), style = MaterialTheme.typography.titleLarge)
                             }
                             Caption(stringResource(R.string.ai_empty_body))
+                            if (state.supportsSearch && !state.allowSearch) {
+                                Caption(stringResource(R.string.tutor_find_search), color = MaterialTheme.colorScheme.primary)
+                            }
                             val suggestions = when {
                                 context.content.isEmpty() -> listOf(R.string.ai_example1, R.string.ai_example2)
                                 context.isArticle -> listOf(R.string.ai_example_article)
@@ -212,21 +220,46 @@ private fun Retry(message: Exchange, tutor: TutorController, chinese: Boolean, d
         confirming = true
     }, Modifier.focusRequester(retryFocus), primary = false, enabled = !state.busy && state.service.ready)
     if (confirming) {
+        // An edit in this sheet belongs to the retry only. Dismissing it must never
+        // grant web access to the unsent question in the composer.
+        var web by remember(state.service, state.allowSearch) { mutableStateOf(state.allowSearch) }
         WordNestSheet(stringResource(R.string.chat_retry_title), LocalGlass.current, { confirming = false }) {
-            Text(message.question, style = MaterialTheme.typography.titleMedium)
+            RetryQuestion(message.question)
             Text(state.service.model + " · " + state.effort.label())
             Caption(stringResource(if (chinese) R.string.language_chinese else R.string.language_english) +
                 " · " + stringResource(if (detailed) R.string.answer_detail else R.string.chat_brief))
             if (state.supportsSearch) {
-                Caption(stringResource(if (state.allowSearch) R.string.web_retry_on else R.string.web_retry_off))
+                ChoiceRow(stringResource(R.string.tutor_retry_web), web, { web = !web },
+                    description = stringResource(if (web) R.string.web_retry_on else R.string.web_retry_off),
+                    multiple = true, enabled = !state.busy)
+                if (web) Caption(stringResource(R.string.web_explain))
             }
             Caption(stringResource(R.string.chat_retry_note))
             if (state.effort == Effort.Max) Caption(stringResource(R.string.chat_retry_max))
             StudyButton(stringResource(R.string.chat_confirm_send), {
+                if (!confirming || tutor.state.value.busy) return@StudyButton
                 confirming = false
+                tutor.allowSearch(web && state.supportsSearch)
                 tutor.send(message.question, chinese, detailed, retry = true)
             }, Modifier.fillMaxWidth(), enabled = !state.busy && state.service.ready)
         }
+    }
+}
+
+@Composable
+private fun RetryQuestion(question: String) {
+    var expanded by remember { mutableStateOf(false) }
+    var expandable by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(150)),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(question, style = MaterialTheme.typography.titleMedium,
+            modifier = if (expanded) Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()) else Modifier,
+            maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) expandable = it.hasVisualOverflow })
+        if (expandable) StudyButton(
+            stringResource(if (expanded) R.string.tutor_collapse_question else R.string.tutor_expand_question),
+            { expanded = !expanded }, primary = false, compact = true,
+        )
     }
 }
 

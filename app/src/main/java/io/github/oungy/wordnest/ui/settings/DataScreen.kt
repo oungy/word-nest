@@ -69,7 +69,7 @@ internal fun DataScreen(
                     StudyButton(stringResource(R.string.import_action), {
                         input.launch(arrayOf("text/csv", "text/tab-separated-values", "text/plain",
                             "application/csv", "application/vnd.ms-excel", "application/octet-stream"))
-                    }, Modifier.fillMaxWidth().focusRequester(importFocus), enabled = !state.busy, icon = Glyph.Download)
+                    }, Modifier.fillMaxWidth().focusRequester(importFocus), enabled = !state.busy, icon = Glyph.Import)
                 }
             }
             if (!backupFirst) importList()

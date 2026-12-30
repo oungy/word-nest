@@ -1,0 +1,8 @@
+<resources>
+    <string name="nav_today">Day</string>
+    <string name="nav_books">Books</string>
+    <string name="nav_read">Read</string>
+    <string name="nav_tutor">Ask</string>
+    <string name="reminder_preset">Choose a time or enter your own, then save.</string>
+    <string name="reminder_no_settings">Couldn’t open settings. Allow notifications for WordNest in system settings.</string>
+</resources>

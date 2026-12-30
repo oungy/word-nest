@@ -1,10 +1,11 @@
 package io.github.oungy.wordnest.ui.library
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
-import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -122,7 +123,9 @@ internal fun BookCollection(
                     )
                 }
                 val tabs: @Composable () -> Unit = {
-                    BookTabs(filter.group) {
+                    ShelfTabs(BookGroup.entries, filter.group, label = {
+                        stringResource(if (it == BookGroup.All) R.string.pack_filter_all else R.string.books_college)
+                    }) {
                         filter.group = it
                         keyboard?.hide()
                         target = null
@@ -188,40 +191,22 @@ internal fun BookCollection(
 }
 
 @Composable
-private fun BookTabs(group: BookGroup, change: (BookGroup) -> Unit) {
-    val colors = MaterialTheme.colorScheme
-    Row(Modifier.fillMaxWidth().selectableGroup().background(colors.surfaceContainer, ControlShape).padding(3.dp),
-        horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        for (option in BookGroup.entries) {
-            val active = option == group
-            var focused by remember { mutableStateOf(false) }
-            val shape = RoundedCornerShape(14.dp)
-            Box(Modifier.weight(1f).heightIn(min = 48.dp).clip(shape)
-                .background(if (active) colors.surface else Color.Transparent)
-                .onFocusChanged { focused = it.isFocused }
-                .then(if (focused) Modifier.border(2.dp, colors.primary, shape) else Modifier)
-                .selectable(selected = active, role = Role.Tab, onClick = { change(option) })
-                .padding(horizontal = 6.dp, vertical = 5.dp), contentAlignment = Alignment.Center) {
-                Text(stringResource(if (option == BookGroup.All) R.string.pack_filter_all else R.string.books_college),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = if (active) colors.primary else colors.onSurfaceVariant)
-            }
-        }
-    }
-}
-
-@Composable
 private fun BookRow(book: StudyBook, checked: Boolean?, modifier: Modifier, onClick: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     val choosing = checked != null
+    val background by animateColorAsState(if (checked == true) colors.primaryContainer else Color.Transparent,
+        tween(160), label = "bookRow")
     val compact = tightLayout()
     var focused by remember { mutableStateOf(false) }
-    val action = if (checked == null) Modifier.clickable(role = Role.Button, onClick = onClick)
-        else Modifier.toggleable(checked, role = Role.Checkbox, onValueChange = { onClick() })
-    Row(modifier.fillMaxWidth().focusProperties { canFocus = true }.padding(vertical = 3.dp).clip(ControlShape)
-        .background(if (checked == true) colors.primaryContainer else Color.Transparent)
+    val source = remember { MutableInteractionSource() }
+    val action = if (checked == null) Modifier.clickable(source, ripple(), role = Role.Button, onClick = onClick)
+        else Modifier.toggleable(checked, interactionSource = source, indication = ripple(), role = Role.Checkbox,
+            onValueChange = { onClick() })
+    Row(modifier.fillMaxWidth().focusProperties { canFocus = true }.padding(vertical = 3.dp)
+        .pressFeedback(source, .985f).clip(ControlShape)
+        .background(background)
         .onFocusChanged { focused = it.isFocused }
-        .then(if (focused) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
+        .then(if (keyboardFocus(focused)) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
         .then(action).padding(horizontal = if (choosing) 10.dp else 5.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(if (compact) 10.dp else 15.dp)) {
@@ -265,7 +250,7 @@ internal fun CurrentBooks(books: List<StudyBook>, modifier: Modifier, enabled: B
     val compact = tightLayout()
     val display = if (compact) books.take(1) else books.take(3)
     Row(modifier.fillMaxWidth().focusProperties { canFocus = enabled }.clip(ControlShape).onFocusChanged { focused = it.isFocused }
-        .then(if (focused) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
+        .then(if (keyboardFocus(focused)) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
         .clickable(enabled, role = Role.Button, onClick = choose).padding(horizontal = 16.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically) {
         if (display.isEmpty()) {
@@ -304,11 +289,12 @@ internal fun ShelfSummary(
     }
     var focused by remember { mutableStateOf(false) }
     val large = LocalDensity.current.fontScale > 1.3f
+    val source = remember { MutableInteractionSource() }
     Tile(color = colors.surfaceContainer, inset = 14.dp, gap = 10.dp) {
-        Row(focus("shelf").fillMaxWidth().clip(ControlShape)
+        Row(focus("shelf").fillMaxWidth().pressFeedback(source, .98f).clip(ControlShape)
             .onFocusChanged { focused = it.isFocused }
-            .then(if (focused) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
-            .clickable(role = Role.Button, onClick = browse).padding(horizontal = 6.dp, vertical = 4.dp),
+            .then(if (keyboardFocus(focused)) Modifier.border(2.dp, colors.primary, ControlShape) else Modifier)
+            .clickable(source, ripple(), role = Role.Button, onClick = browse).padding(horizontal = 6.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(stringResource(R.string.browse_books), style = MaterialTheme.typography.titleLarge)
@@ -322,7 +308,7 @@ internal fun ShelfSummary(
             StudyButton(stringResource(R.string.choose_book), choose,
                 focus("books").bookPickerTrigger().weight(1f), compact = true)
             StudyButton(stringResource(R.string.import_book), onImport,
-                focus("import").weight(1f), primary = false, compact = true)
+                focus("import").weight(1f), primary = false, compact = true, icon = Glyph.Import)
         }
     }
 }
