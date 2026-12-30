@@ -42,7 +42,7 @@
 
 </details>
 
-> **本地体验进展**　1.0.7（16）新增[联网查证与引用](docs/superpowers/plans/2026-12-30-learning-4b.md)。思考档位会保留，联网搜索每次单独授权。支持[跨日复习](docs/superpowers/plans/2026-12-18-learning-2.md)和[日内巩固](docs/superpowers/plans/2026-12-30-learning-3.md)。备份可读格式 1–5，新写格式 5，需在 1.0.5 或更高版本恢复。下方下载与截图仍对应正式版 1.0.3。
+> **本地体验进展**　1.0.8（17）[保护问答和阅读草稿，修正巩固、导入与返回操作](docs/superpowers/plans/2026-12-30-learning-4c.md)。支持[跨日复习](docs/superpowers/plans/2026-12-18-learning-2.md)、[日内巩固](docs/superpowers/plans/2026-12-30-learning-3.md)和[联网查证与引用](docs/superpowers/plans/2026-12-30-learning-4b.md)。思考档位会保留，联网搜索每次单独授权。备份可读格式 1–5，新写格式 5，需在 1.0.5 或更高版本恢复。下方下载与截图仍对应正式版 1.0.3。
 
 ## 1.0.3 有哪些变化
 
