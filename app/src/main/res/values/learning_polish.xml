@@ -1,0 +1,4 @@
+<resources>
+    <string name="save_daily_target">Save goal</string>
+    <string name="hint_timing">If you use this hint, you’ll review this word tomorrow.</string>
+</resources>

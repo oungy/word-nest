@@ -22,8 +22,8 @@ android {
         applicationId = "io.github.oungy.wordnest"
         minSdk = 26
         targetSdk = 36
-        versionCode = 12
-        versionName = "1.0.3"
+        versionCode = 18
+        versionName = "1.0.9"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

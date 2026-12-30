@@ -3,21 +3,30 @@ package io.github.oungy.wordnest.ui.chat
 import android.os.Build
 import android.view.WindowManager.LayoutParams
 import androidx.activity.compose.LocalActivity
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.input.key.*
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.LineBreak
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import io.github.oungy.wordnest.R
+import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.theme.ControlShape
 
@@ -78,18 +87,26 @@ internal fun ChatFooter(navigation: (@Composable (Boolean) -> Unit)?, showNotice
 
 @Composable
 internal fun ChatComposer(
-    question: String, state: TutorState, tutor: TutorController, shortWindow: Boolean, send: () -> Unit,
+    question: QuestionDraft, state: TutorState, tutor: TutorController, shortWindow: Boolean, send: () -> Unit,
 ) {
     val keyboard = LocalSoftwareKeyboardController.current
     val colors = MaterialTheme.colorScheme
+    // Android 8 can transfer focus to a newly attached editor as the previous page
+    // disappears, even in touch mode. Skip this initial focus search only.
+    var acceptsFocus by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { acceptsFocus = true }
     val active = state.operation == Operation.Chat
     val compact = tightLayout()
     if (state.busy && !active) Caption(stringResource(R.string.ai_in_progress))
     Row(Modifier.fillMaxWidth().padding(top = if (shortWindow) 2.dp else 8.dp), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
-            value = question, onValueChange = tutor::setQuestion,
-            modifier = Modifier.weight(1f).onPreviewKeyEvent {
+            value = question.field, onValueChange = {
+                tutor.editQuestion(it)
+                if (it.text.length > QuestionLimit) keyboard?.hide()
+            },
+            isError = question.rejected,
+            modifier = Modifier.weight(1f).focusProperties { canFocus = acceptsFocus }.onPreviewKeyEvent {
                 if (it.key != Key.Escape) return@onPreviewKeyEvent false
                 if (it.type == KeyEventType.KeyDown) keyboard?.hide()
                 true
@@ -106,10 +123,35 @@ internal fun ChatComposer(
                 unfocusedBorderColor = colors.outlineVariant,
             ),
         )
+        // In a short window the keyboard may obscure the entire model header.
+        // Keep this on the same line as Send so IME progress never adds a row.
+        if (shortWindow && state.service.ready && !state.busy && (state.effort != Effort.Quick || state.allowSearch)) {
+            Text(
+                listOfNotNull(
+                    state.effort.label().takeUnless { state.effort == Effort.Quick },
+                    stringResource(R.string.tutor_web_short).takeIf { state.allowSearch },
+                ).joinToString(" · "),
+                Modifier.widthIn(max = 110.dp).background(colors.primaryContainer, CircleShape)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                style = MaterialTheme.typography.labelMedium, color = colors.onPrimaryContainer,
+            )
+        }
         if (active) SymbolButton(Glyph.Stop, stringResource(R.string.stop), tutor::cancel, selected = true)
         else SymbolButton(Glyph.Send, stringResource(R.string.ai_send), {
             keyboard?.hide()
             send()
-        }, enabled = !state.busy && question.isNotBlank() && state.service.ready, selected = true)
+        }, enabled = !state.busy && !question.rejected && question.text.isNotBlank() && state.service.ready, selected = true)
+    }
+    if (question.rejected) {
+        Row(Modifier.fillMaxWidth().heightIn(max = if (shortWindow) 96.dp else 180.dp)
+            .verticalScroll(rememberScrollState()), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Caption(stringResource(R.string.chat_paste_rejected),
+                Modifier.weight(1f).semantics { liveRegion = LiveRegionMode.Polite }, colors.error)
+            if (question.text.isNotEmpty()) {
+                StudyButton(stringResource(R.string.chat_keep_original), tutor::keepQuestion,
+                    Modifier.widthIn(max = 120.dp), primary = false, compact = true)
+            }
+        }
     }
 }

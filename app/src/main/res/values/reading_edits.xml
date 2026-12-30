@@ -1,0 +1,8 @@
+<resources>
+    <string name="passage_rejected">Character limit exceeded (%1$d / %2$d). Your text is unchanged. Try a shorter version.</string>
+    <string name="passage_keep_title">Keep current title</string>
+    <string name="passage_keep_body">Keep current passage</string>
+    <string name="passage_keep_translation">Keep current translation</string>
+    <string name="passage_no_translation">Leave translation blank</string>
+    <string name="reading_stop_hint">Going back stops generation. If you switch tabs, tap Reading to check progress.</string>
+</resources>

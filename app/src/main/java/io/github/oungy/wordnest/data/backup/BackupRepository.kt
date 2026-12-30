@@ -14,7 +14,6 @@ import io.github.oungy.wordnest.data.local.study.retireBooks
 import io.github.oungy.wordnest.data.local.study.retiredBooks
 import io.github.oungy.wordnest.data.wordpacks.decodeReference
 import io.github.oungy.wordnest.domain.Rating
-import io.github.oungy.wordnest.domain.ReviewRuleVersion
 import io.github.oungy.wordnest.domain.library.NotebookRules
 import java.io.File
 import java.io.InputStream
@@ -37,10 +36,10 @@ internal class IncompatibleBackup : Exception()
 internal class OversizeBackup : Exception()
 
 // The file cannot supply SQL, table names, column lists or binding types.
-// '+' denotes INTEGER. Order preserves parents before children and event row order.
+// '+' denotes INTEGER and '~' denotes REAL. Parent rows precede their children.
 private class Table(val name: String, fields: String) {
     val columns = fields.split(' ')
-    val select = columns.joinToString(",") { it.removePrefix("+") }
+    val select = columns.joinToString(",") { it.removePrefix("+").removePrefix("~") }
     val placeholders = columns.joinToString(",") { "?" }
 }
 
@@ -64,13 +63,25 @@ private val versionOne = listOf(
 )
 
 // The local daily_goal_notices table intentionally stays on the device.
-private val schema = versionOne + listOf(
+private val previousSchema = versionOne + listOf(
     Table("daily_plan_sources", "+day wordId packId +extra"),
     Table("daily_plan_turns", "+day packId"),
 )
 
+private val versionFour = previousSchema + listOf(
+    Table("review_memory", "wordId +lastDay ~stability ~difficulty lastRating +successes +mastered"),
+    Table("recall_evidence", "+day mode wordId choice +hinted"),
+    Table("pending_recalls", "+day mode wordId +turn +hinted +revealed"),
+)
+
+private val schema = versionFour + Table(
+    "drill_turns", "+day mode wordId +turn kind options +afterCount +started +revealed +choice outcome +completedAt",
+)
+
 private const val MaxBytes = 64L * 1024 * 1024
-private const val FormatVersion = 3L
+// The exporter and both UI languages share the same compatibility boundary.
+internal data class BackupFormat(val version: Long, val minimumReader: String)
+internal val currentBackup = BackupFormat(version = 5L, minimumReader = "1.0.5")
 
 // Match the library's HiddenWordIds without writing unapproved backup data to Room.
 // No extra IDs are retained for ordinary backups that contain no archived books.
@@ -99,7 +110,8 @@ private class CatalogCounts {
 private class Checksum {
     private val hash = MessageDigest.getInstance("SHA-256")
     fun add(value: Any) {
-        val bytes = value.toString().toByteArray()
+        // A double's shortest decimal rendering can differ between Android versions.
+        val bytes = (if (value is Double) value.toBits() else value).toString().toByteArray()
         for (shift in 24 downTo 0 step 8) hash.update((bytes.size ushr shift).toByte())
         hash.update(bytes)
     }
@@ -115,11 +127,11 @@ internal class BackupRepository(private val db: StudyDatabase) {
                 val database = db.openHelper.readableDatabase
                 val created = System.currentTimeMillis()
                 val sum = Checksum()
-                sum.add(FormatVersion)
+                sum.add(currentBackup.version)
                 sum.add(created)
                 JsonWriter(temp.bufferedWriter()).use { json ->
                     json.beginObject().name("format").value("WordNest")
-                        .name("version").value(FormatVersion).name("created").value(created)
+                        .name("version").value(currentBackup.version).name("created").value(created)
                         .name("tables").beginObject()
                     for (table in schema) {
                         sum.add(table.name)
@@ -131,6 +143,10 @@ internal class BackupRepository(private val db: StudyDatabase) {
                                 table.columns.forEachIndexed { i, field ->
                                     if (field.startsWith("+")) {
                                         val value = rows.getLong(i)
+                                        json.value(value)
+                                        sum.add(value)
+                                    } else if (field.startsWith("~")) {
+                                        val value = rows.getDouble(i)
                                         json.value(value)
                                         sum.add(value)
                                     } else {
@@ -195,6 +211,8 @@ internal class BackupRepository(private val db: StudyDatabase) {
             EXCEPT SELECT packId,wordId FROM study_pack_words
         """)
         sql.retireBooks()
+        sql.validateReviewGraph()
+        sql.validateDrillGraph()
         sql.query("PRAGMA foreign_key_check").use { check(!it.moveToFirst()) }
     }
 
@@ -221,8 +239,10 @@ internal class BackupRepository(private val db: StudyDatabase) {
             val version = number()
             val tables = when (version) {
                 1L -> versionOne
-                2L -> schema
-                FormatVersion -> schema.also { sum.add(version) }
+                2L -> previousSchema
+                3L -> previousSchema.also { sum.add(version) }
+                4L -> versionFour.also { sum.add(version) }
+                currentBackup.version -> schema.also { sum.add(version) }
                 else -> throw IncompatibleBackup()
             }
             name("created")
@@ -243,16 +263,22 @@ internal class BackupRepository(private val db: StudyDatabase) {
                         currentCoroutineContext().ensureActive()
                         reader.beginArray()
                         val row = table.columns.mapIndexed { i, field ->
-                            val value: Any = if (field.startsWith("+")) {
-                                number().also { statement?.bindLong(i + 1, it) }
-                            } else {
-                                text().also { statement?.bindString(i + 1, it) }
+                            val value: Any = when (field.first()) {
+                                '+' -> number().also { statement?.bindLong(i + 1, it) }
+                                '~' -> {
+                                    require(reader.peek() == JsonToken.NUMBER)
+                                    reader.nextDouble().also {
+                                        require(it.isFinite())
+                                        statement?.bindDouble(i + 1, it)
+                                    }
+                                }
+                                else -> text().also { statement?.bindString(i + 1, it) }
                             }
                             sum.add(value)
                             value
                         }
                         reader.endArray()
-                        validate(table.name, row)
+                        validate(table.name, row, version)
                         catalog.count(table.name, row)
                         statement?.executeInsert()
                         count++
@@ -283,7 +309,7 @@ internal class BackupRepository(private val db: StudyDatabase) {
         }
     }
 
-    private fun validate(table: String, row: List<Any>) {
+    private fun validate(table: String, row: List<Any>, version: Long) {
         fun int(i: Int) = Math.toIntExact(row[i] as Long)
         fun str(i: Int) = row[i] as String
         when (table) {
@@ -300,7 +326,9 @@ internal class BackupRepository(private val db: StudyDatabase) {
                 StudyMode.valueOf(str(1))
                 Rating.valueOf(str(3))
             }
-            "review_states" -> require(int(2) in 1..30 && int(3) == ReviewRuleVersion)
+            "review_states", "review_memory", "recall_evidence", "pending_recalls" ->
+                validateReviewRow(table, row, version)
+            "drill_turns" -> validateDrillRow(row)
             "notebooks" -> require(NotebookRules.isValidName(str(1)) && NotebookRules.nameKey(str(1)) == str(2))
             "word_notes" -> require(str(1).length in 1..2000)
             "articles" -> {

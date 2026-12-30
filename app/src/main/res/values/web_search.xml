@@ -1,0 +1,21 @@
+<resources>
+    <string name="web_once">Allow search for this question</string>
+    <string name="web_explain">DeepSeek may create searches from your question, reference and recent chat. This may use more tokens. Follow-ups do not search again automatically.</string>
+    <string name="web_model_only">Web search requires deepseek-flash.</string>
+    <string name="web_flag">Search allowed</string>
+    <string name="web_progress">Searching the web…</string>
+    <string name="web_unused">No search was used.</string>
+    <string name="web_none">Searched, but no usable citations were returned.</string>
+    <string name="web_failed">Search failed. This answer has no sources to check.</string>
+    <string name="web_interrupted">Web answer interrupted. No citations retained.</string>
+    <string name="web_sources">View sources (%1$d)</string>
+    <string name="web_source_list">Sources</string>
+    <string name="web_ref">Source %1$d</string>
+    <string name="web_quote">Cited part of the answer</string>
+    <string name="web_note">Compare the answer with the original. A citation does not guarantee accuracy.</string>
+    <string name="web_open">Open original</string>
+    <string name="web_open_error">Unable to open this link. Check your browser.</string>
+    <string name="web_retry_off">Search is off for this retry.</string>
+    <string name="web_retry_on">Search is allowed for this retry.</string>
+    <string name="effort_fallback">Your preference is %1$s. This model uses Quick until a supported model is selected.</string>
+</resources>

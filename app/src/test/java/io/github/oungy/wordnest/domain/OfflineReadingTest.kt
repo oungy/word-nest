@@ -27,6 +27,14 @@ class OfflineReadingTest {
         assertNull(wordAt(line, line.length))
     }
 
+    @Test fun articlePickerDeduplicatesInReadingOrderAndUsesTheTapBoundaries() {
+        val text = "“Don’t skip re-reading,” she said.\nSKIP Re-reading " + "x".repeat(97)
+        val words = articleWords(text)
+        assertEquals(listOf("Don’t", "skip", "re-reading", "she", "said"), words)
+        words.forEach { assertEquals(it, wordAt(text, text.indexOf(it))) }
+        assertTrue(articleWords("，。123").isEmpty())
+    }
+
     @Test fun inflectionsAreSuggestionsAndNeverOverwriteCoverage() {
         val forms = mapOf("libraries" to "library", "Happier" to "happy", "studied" to "study",
             "glowing" to "glow", "Running" to "run", "took" to "take", "smiled" to "smile",

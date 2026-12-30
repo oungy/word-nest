@@ -27,8 +27,7 @@
     <string name="ai_network">Could not reach DeepSeek. Check your connection.</string>
     <string name="ai_busy">DeepSeek is busy. Try again later.</string>
     <string name="ai_request">The service rejected this request. Check the model or shorten your question.</string>
-    <string name="ai_invalid">The reply was empty or invalid. No reading was saved.</string>
-    <string name="ai_stop">Reply stopped or incomplete. Partial text stays out of future requests.</string>
+    <string name="ai_invalid">The reply was empty or invalid. Please try again later.</string>
     <string name="ai_storage">Cannot access local data. If the key is unavailable, configure it again.</string>
     <string name="ai_sensitive">This looks like a key. Remove it before continuing.</string>
     <string name="ai_thinking">Waiting for a reply…</string>

@@ -102,11 +102,12 @@ class LibraryRepositoryTest {
         val id = study.ensurePlan(today).nextNewWord!!.id
         study.rate(today, StudyMode.New, id, Rating.Forgot)
         date = today.plusDays(1)
-        for (interval in listOf(3, 6, 12, 24)) {
+        for (interval in listOf(2, 6, 17, 44)) {
             assertTrue(study.rate(date, StudyMode.Review, id, Rating.Remembered).accepted)
             val entry = library.snapshot().words.single { it.word.id == id }
             assertTrue(entry.mistaken && entry.learned)
             assertFalse(entry.needsPractice)
+            assertEquals(interval, database.studyDao().reviewState(id)!!.intervalDays)
             assertEquals(interval >= 14, entry.mastered)
             date = date.plusDays(interval.toLong())
         }

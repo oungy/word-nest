@@ -1,6 +1,10 @@
 package io.github.oungy.wordnest.ui.learning
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.*
@@ -10,6 +14,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.pluralStringResource
@@ -30,7 +40,7 @@ import io.github.oungy.wordnest.ui.theme.PanelShape
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 
-internal enum class TodayAction { Appearance, Books, Goal, Learn, Review, Practice, Reading }
+internal enum class TodayAction { Appearance, Books, Goal, Learn, Review, Drill, Practice, Reading }
 
 @Composable
 internal fun TodayScreen(
@@ -43,8 +53,13 @@ internal fun TodayScreen(
 ) {
     val dashboard = state.dashboard
     val locale = LocalConfiguration.current.locales[0]
-    val format = remember(locale) {
-        DateTimeFormatter.ofPattern(if (locale.language == "zh") "M月d日  EEEE" else "EEEE, MMMM d", locale)
+    val tight = tightLayout()
+    val format = remember(locale, tight) {
+        DateTimeFormatter.ofPattern(when {
+            locale.language == "zh" -> "M月d日  EEEE"
+            tight -> "EEE, MMM d"
+            else -> "EEEE, MMMM d"
+        }, locale)
     }
     fun request(action: TodayAction) = Modifier.focusRequester(focus.getValue(action))
     Column(modifier, verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -61,7 +76,7 @@ internal fun TodayScreen(
         val catalog = rememberBooks(dashboard).associateBy { it.id }
         val books = dashboard.selectedPackIds.mapNotNull { catalog[it] }
         fun shortBookName(id: String) = catalog[id]?.let { it.level ?: it.title }.orEmpty()
-        val activity = dashboard.todayActivity
+        val activity = dashboard.practiceActivity
         LearnPanel(dashboard, catalog.values, books.isEmpty(), request(TodayAction.Learn), !state.busy) {
             onAction(TodayAction.Learn)
         }
@@ -73,20 +88,18 @@ internal fun TodayScreen(
             Notice(if (next.isEmpty()) stringResource(R.string.plan_cleared, remaining)
                 else stringResource(R.string.plan_changed, remaining, next.joinToString(separator)))
         }
-        val due = dashboard.dueCount
-        val reviewed = dashboard.reviewedToday
         Tile(inset = 0.dp, gap = 0.dp) {
-            ActionRow(
-                title = stringResource(R.string.review_title),
-                onClick = { onAction(TodayAction.Review) }, modifier = request(TodayAction.Review),
-                icon = Glyph.Review,
-                detail = when {
-                    due > 0 -> pluralStringResource(R.plurals.reviews_due, due, due)
-                    reviewed > 0 -> stringResource(R.string.now_reviewed, reviewed)
-                    else -> stringResource(R.string.no_reviews_due)
-                },
-                enabled = due > 0 && !state.busy,
-            )
+            ReviewPanel(dashboard, request(TodayAction.Review), !state.busy) { onAction(TodayAction.Review) }
+            if (dashboard.drills.pending > 0) {
+                Line()
+                ActionRow(
+                    title = stringResource(R.string.drills_entry), onClick = { onAction(TodayAction.Drill) },
+                    modifier = request(TodayAction.Drill), icon = Glyph.Leaf,
+                    detail = stringResource(if (dashboard.drills.paused) R.string.drills_paused else R.string.drills_optional),
+                    value = numberOfWords(dashboard.drills.pending),
+                    enabled = !state.busy,
+                )
+            }
         }
         Tile(inset = 0.dp, gap = 0.dp) {
             CurrentBooks(books, request(TodayAction.Books), !state.busy) { onAction(TodayAction.Books) }
@@ -101,7 +114,8 @@ internal fun TodayScreen(
         Tile(inset = 0.dp, gap = 0.dp) {
             if (activity != null) {
                 ActionRow(stringResource(R.string.practice), { onAction(TodayAction.Practice) }, request(TodayAction.Practice),
-                    icon = Glyph.Pen, value = numberOfWords(minOf(activity.total, 20)))
+                    icon = Glyph.Pen, value = numberOfWords(minOf(activity.total, 20)),
+                    detail = if (dashboard.todayActivity == null) stringResource(R.string.practice_recent) else null)
                 Line()
             }
             ActionRow(stringResource(R.string.today_reading), { onAction(TodayAction.Reading) },
@@ -124,17 +138,22 @@ private fun LearnPanel(
     val first = empty && learned == 0
     val large = LocalDensity.current.fontScale > 1.35f
     val lake = LocalOptions.current.landscape
-    val inset = if (tightLayout()) 16.dp else 20.dp
-    Column(Modifier.fillMaxWidth().clip(PanelShape).background(colors.surfaceContainer)) {
+    val tight = tightLayout()
+    val inset = if (tight) 16.dp else 20.dp
+    val showDial = !first && !lake && !tight
+    val panel = if (lake) Modifier.background(colors.surfaceContainer)
+        else Modifier.background(Brush.linearGradient(listOf(colors.surfaceContainer, colors.primaryContainer)))
+    Column(Modifier.fillMaxWidth().clip(PanelShape).then(panel)
+        .border(.7.dp, colors.primary.copy(alpha = .09f), PanelShape)) {
         Box(Modifier.fillMaxWidth()) {
             if (lake) {
-                LakeArt(Modifier.align(Alignment.TopEnd).width(260.dp).height(130.dp))
+                LakeArt(Modifier.align(Alignment.TopEnd).width(if (tight) 180.dp else 260.dp).height(130.dp))
             }
             Row(Modifier.fillMaxWidth().padding(start = inset, top = inset, end = inset, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(5.dp)) {
                     Text(stringResource(R.string.new_study_title), style = MaterialTheme.typography.titleMedium,
-                        color = colors.onSurface, modifier = Modifier.semantics { heading() })
+                        color = colors.primary, modifier = Modifier.semantics { heading() })
                     when {
                         first -> Text(stringResource(R.string.choose_first),
                             style = MaterialTheme.typography.headlineSmall)
@@ -142,7 +161,7 @@ private fun LearnPanel(
                             style = MaterialTheme.typography.headlineSmall)
                         else -> FlowRow(itemVerticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            Text(learned.toString(), fontSize = 48.sp, lineHeight = 54.sp,
+                            Text(learned.toString(), fontSize = 50.sp, lineHeight = 55.sp,
                                 fontWeight = FontWeight.SemiBold, letterSpacing = (-1.4).sp)
                             Text("/  $goal", style = MaterialTheme.typography.headlineSmall,
                                 color = colors.onSurfaceVariant)
@@ -152,20 +171,16 @@ private fun LearnPanel(
                     }
                 }
                 when {
-                    lake -> Spacer(Modifier.width(if (large) 78.dp else 100.dp))
+                    lake -> Spacer(Modifier.width(if (tight) 54.dp else 96.dp))
                     first && !large -> BookFan(catalog.filter { it.college })
+                    showDial -> GoalDial(learned, goal)
                 }
             }
         }
         Column(Modifier.padding(start = inset, end = inset, bottom = inset),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (!first) {
-                LinearProgressIndicator(
-                    progress = { (learned.toFloat() / goal).coerceIn(0f, 1f) },
-                    modifier = Modifier.fillMaxWidth().height(5.dp),
-                    color = colors.primary, trackColor = colors.outlineVariant,
-                    gapSize = 0.dp, drawStopIndicator = {},
-                )
+                if (!showDial) StudyProgress(learned, goal)
                 if (!dashboard.canLearn) {
                     Caption(stringResource(if (empty) R.string.no_study_books else R.string.selected_books_complete))
                 }
@@ -185,13 +200,61 @@ private fun LearnPanel(
 }
 
 @Composable
+private fun studyFraction(completed: Int, total: Int) = animateFloatAsState(
+    (completed.toFloat() / total.coerceAtLeast(1)).coerceIn(0f, 1f),
+    animationSpec = tween(280), label = "study progress",
+)
+
+@Composable
+internal fun StudyProgress(completed: Int, total: Int) {
+    val fraction by studyFraction(completed, total)
+    val ink = MaterialTheme.colorScheme.primary
+    LinearProgressIndicator(
+        progress = { fraction }, modifier = Modifier.fillMaxWidth().height(5.dp),
+        color = ink, trackColor = ink.copy(alpha = .13f),
+        gapSize = 0.dp, drawStopIndicator = {},
+    )
+}
+
+@Composable
+private fun GoalDial(learned: Int, goal: Int) {
+    val fraction by studyFraction(learned, goal)
+    val ink = MaterialTheme.colorScheme.primary
+    val complete = learned >= goal
+    Box(Modifier.size(86.dp).semantics {
+        progressBarRangeInfo = ProgressBarRangeInfo(learned.coerceAtMost(goal).toFloat(), 0f..goal.toFloat())
+    }, contentAlignment = Alignment.Center) {
+        Canvas(Modifier.fillMaxSize()) {
+            val radius = size.minDimension / 2
+            val stroke = Stroke(width = 5.dp.toPx(), cap = StrokeCap.Round)
+            val arcRadius = radius - stroke.width / 2
+            drawCircle(ink.copy(alpha = .13f), arcRadius, style = stroke)
+            if (fraction > 0f) {
+                drawArc(ink, -90f, 360f * fraction, false,
+                    topLeft = Offset(stroke.width / 2, stroke.width / 2),
+                    size = Size(arcRadius * 2, arcRadius * 2), style = stroke)
+            }
+            for (tick in 0 until 24) {
+                val major = tick % 3 == 0
+                rotate(tick * 15f) {
+                    drawLine(ink.copy(alpha = if (major) .55f else .24f),
+                        Offset(radius, 10.dp.toPx()), Offset(radius, (if (major) 14.dp else 12.dp).toPx()),
+                        1.4.dp.toPx(), StrokeCap.Round)
+                }
+            }
+        }
+        Mark(if (complete) Glyph.Check else Glyph.Today, 32.dp, ink)
+    }
+}
+
+@Composable
 private fun numberOfWords(n: Int) = pluralStringResource(R.plurals.library_word_count, n, n)
 
 @Composable
 private fun Week(dashboard: StudyDashboard) {
     val locale = LocalConfiguration.current.locales[0]
     val colors = MaterialTheme.colorScheme
-    val maximum = dashboard.activity.maxOfOrNull { it.total } ?: 1
+    val maximum = (dashboard.activity.maxOfOrNull { it.total } ?: 1).coerceAtLeast(1)
     Tile {
         FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
             itemVerticalAlignment = Alignment.CenterVertically) {
@@ -208,8 +271,9 @@ private fun Week(dashboard: StudyDashboard) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Box(Modifier.height(34.dp), contentAlignment = Alignment.BottomCenter) {
-                        Box(Modifier.width(13.dp).height((5f + 29f * count / maximum).dp)
+                    val ratio by studyFraction(count, maximum)
+                    Box(Modifier.height(46.dp), contentAlignment = Alignment.BottomCenter) {
+                        Box(Modifier.width(16.dp).height((5f + 41f * ratio).dp)
                             .background(when {
                                 count == 0 -> colors.surfaceVariant
                                 i == 0 -> colors.primary

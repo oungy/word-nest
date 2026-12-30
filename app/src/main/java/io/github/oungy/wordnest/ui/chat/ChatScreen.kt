@@ -1,10 +1,13 @@
 package io.github.oungy.wordnest.ui.chat
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.*
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.lazy.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -17,10 +20,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.LineBreak
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.oungy.wordnest.R
 import io.github.oungy.wordnest.data.local.study.Exchange
+import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.domain.chat.wordContext
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.learning.StudyViewModel
@@ -49,12 +54,14 @@ internal fun ChatScreen(
         else -> LocalConfiguration.current.locales[0]?.language == "zh"
     }
     val config = state.service
-    val active = state.operation == Operation.Chat
     val context = state.context
     val last = state.messages.lastOrNull()
     val list = rememberLazyListState()
     var displayedMessage by rememberSaveable { mutableStateOf<String?>(null) }
     ChatKeyboardWindow()
+    DisposableEffect(tutor) {
+        onDispose { tutor.allowSearch(false) }
+    }
     RestoreSheetFocus(picking || contextOpen, picker)
     RestoreSheetFocus(history, historyFocus)
     if (history) {
@@ -106,6 +113,9 @@ internal fun ChatScreen(
                                 Text(stringResource(R.string.ai_empty_title), style = MaterialTheme.typography.titleLarge)
                             }
                             Caption(stringResource(R.string.ai_empty_body))
+                            if (state.supportsSearch && !state.allowSearch) {
+                                Caption(stringResource(R.string.tutor_find_search), color = MaterialTheme.colorScheme.primary)
+                            }
                             val suggestions = when {
                                 context.content.isEmpty() -> listOf(R.string.ai_example1, R.string.ai_example2)
                                 context.isArticle -> listOf(R.string.ai_example_article)
@@ -113,24 +123,28 @@ internal fun ChatScreen(
                                 else -> listOf(R.string.ai_single)
                             }
                             for (id in suggestions) {
-                                val text = stringResource(id)
-                                StudyButton(text, { tutor.setQuestion(text) }, Modifier.fillMaxWidth(), primary = false)
+                                ExampleQuestion(stringResource(id), tutor)
                             }
                         }
                     }
                     if (state.truncated) item("truncated") { Caption(stringResource(R.string.ai_truncated)) }
                     items(state.messages, key = { it.id }) { message ->
-                        MessagePair(message, tutor, active && !message.complete && message.id == last?.id) {
-                            if (!state.busy && config.ready) tutor.send(message.question, chinese, options.detailedAnswers)
-                        }
+                        MessagePair(message, tutor, !message.complete && message.id == state.streamingId,
+                            chinese, options.detailedAnswers)
                     }
                     if (issue != null) item("issue") { AiNotice(issue) }
                     if (!config.ready) item("setup") {
-                        Caption(stringResource(R.string.ai_no_key), Modifier.padding(horizontal = 4.dp))
+                        Caption(stringResource(if (config.hasKey) R.string.chat_select_model else R.string.ai_no_key),
+                            Modifier.padding(horizontal = 4.dp))
                     }
                 }
             }
-            ChatComposer(question, state, tutor, shortWindow) { tutor.send(question, chinese, options.detailedAnswers) }
+            ChatComposer(question, state, tutor, shortWindow) {
+                val latest = tutor.question.value
+                if (latest.text == question.text && !latest.rejected) {
+                    tutor.send(latest.text, chinese, options.detailedAnswers)
+                }
+            }
         }
         ChatFooter(navigation)
     }
@@ -149,7 +163,9 @@ internal fun ChatScreen(
 }
 
 @Composable
-private fun MessagePair(message: Exchange, tutor: TutorController, streaming: Boolean, retry: () -> Unit) {
+private fun MessagePair(
+    message: Exchange, tutor: TutorController, streaming: Boolean, chinese: Boolean, detailed: Boolean,
+) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Surface(Modifier.align(Alignment.End).padding(start = 24.dp).widthIn(max = 420.dp),
@@ -160,18 +176,18 @@ private fun MessagePair(message: Exchange, tutor: TutorController, streaming: Bo
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Mark(Glyph.Ai, 18.dp, colors.primary)
-                Text(message.model, color = colors.primary,
+                val effort = Effort.entries.firstOrNull { it.name == message.effort }
+                val label = if (effort == null) message.model else message.model + " · " + effort.label()
+                Text(label, color = colors.primary,
                     style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading))
             }
             if (streaming) Draft(tutor)
             else {
-                if (message.answer.isNotEmpty()) SelectionContainer { Text(message.answer) }
-                if (!message.complete) {
-                    Caption(stringResource(R.string.ai_partial))
-                    val state by tutor.state.collectAsStateWithLifecycle()
-                    StudyButton(stringResource(R.string.try_again), retry, primary = false,
-                        enabled = !state.busy && state.service.ready)
+                AnswerWithSources(message)
+                if (message.reasoningTokens != null && message.completionTokens != null && message.reasoningTokens > 0) {
+                    Caption(stringResource(R.string.chat_usage, message.completionTokens, message.reasoningTokens))
                 }
+                if (!message.complete) Retry(message, tutor, chinese, detailed)
             }
         }
     }
@@ -180,36 +196,96 @@ private fun MessagePair(message: Exchange, tutor: TutorController, streaming: Bo
 @Composable
 private fun Draft(tutor: TutorController) {
     val draft by tutor.draft.collectAsStateWithLifecycle()
-    if (draft.isEmpty()) Caption(stringResource(R.string.ai_thinking)) else Text(draft)
+    val state by tutor.state.collectAsStateWithLifecycle()
+    val phase = when {
+        state.searching -> R.string.web_progress
+        draft.isNotEmpty() -> R.string.chat_writing
+        state.thinking -> R.string.chat_reasoning
+        else -> R.string.ai_thinking
+    }
+    Caption(stringResource(phase))
+    if (draft.isNotEmpty()) Text(draft)
 }
 
 @Composable
-private fun History(modifier: Modifier, study: StudyViewModel, busy: Boolean, close: () -> Unit) {
-    val tutor = study.tutor
-    val threads by remember { study.database.journal().history() }.collectAsStateWithLifecycle(emptyList())
-    var removeId by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler(onBack = close)
-    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item { PageTitle(stringResource(R.string.ai_history), back = close) }
-        if (threads.isEmpty()) item { Caption(stringResource(R.string.ai_empty)) }
-        items(threads, key = { it.id }) { item ->
-            Tile(inset = 0.dp) {
-                Row(Modifier.fillMaxWidth().padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    ActionRow(item.title, { tutor.openThread(item.id); close() }, Modifier.weight(1f),
-                        detail = item.contextLabel.ifBlank { stringResource(R.string.ai_free) }, enabled = !busy)
-                    val delete = remember { FocusRequester() }
-                    RestoreSheetFocus(removeId == item.id, delete)
-                    SymbolButton(Glyph.Delete, stringResource(R.string.ai_delete), { removeId = item.id },
-                        Modifier.focusRequester(delete), enabled = !busy, solid = false)
-                }
+private fun Retry(message: Exchange, tutor: TutorController, chinese: Boolean, detailed: Boolean) {
+    val state by tutor.state.collectAsStateWithLifecycle()
+    var confirming by remember(message.id) { mutableStateOf(false) }
+    val retryFocus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    RestoreSheetFocus(confirming, retryFocus)
+    Caption(stringResource(R.string.ai_partial))
+    StudyButton(stringResource(R.string.try_again), {
+        keyboard?.hide()
+        confirming = true
+    }, Modifier.focusRequester(retryFocus), primary = false, enabled = !state.busy && state.service.ready)
+    if (confirming) {
+        // An edit in this sheet belongs to the retry only. Dismissing it must never
+        // grant web access to the unsent question in the composer.
+        var web by remember(state.service, state.allowSearch) { mutableStateOf(state.allowSearch) }
+        WordNestSheet(stringResource(R.string.chat_retry_title), LocalGlass.current, { confirming = false }) {
+            RetryQuestion(message.question)
+            Text(state.service.model + " · " + state.effort.label())
+            Caption(stringResource(if (chinese) R.string.language_chinese else R.string.language_english) +
+                " · " + stringResource(if (detailed) R.string.answer_detail else R.string.chat_brief))
+            if (state.supportsSearch) {
+                ChoiceRow(stringResource(R.string.tutor_retry_web), web, { web = !web },
+                    description = stringResource(if (web) R.string.web_retry_on else R.string.web_retry_off),
+                    multiple = true, enabled = !state.busy)
+                if (web) Caption(stringResource(R.string.web_explain))
             }
+            Caption(stringResource(R.string.chat_retry_note))
+            if (state.effort == Effort.Max) Caption(stringResource(R.string.chat_retry_max))
+            StudyButton(stringResource(R.string.chat_confirm_send), {
+                if (!confirming || tutor.state.value.busy) return@StudyButton
+                confirming = false
+                tutor.allowSearch(web && state.supportsSearch)
+                tutor.send(message.question, chinese, detailed, retry = true)
+            }, Modifier.fillMaxWidth(), enabled = !state.busy && state.service.ready)
         }
     }
-    removeId?.let { id ->
-        WordNestSheet(stringResource(R.string.ai_delete), LocalGlass.current, { removeId = null }) {
-            Text(stringResource(R.string.ai_delete_note))
-            StudyButton(stringResource(R.string.remove), { tutor.deleteThread(id); removeId = null },
-                Modifier.fillMaxWidth(), enabled = !busy, destructive = true)
+}
+
+@Composable
+private fun RetryQuestion(question: String) {
+    var expanded by remember { mutableStateOf(false) }
+    var expandable by remember { mutableStateOf(false) }
+    Column(Modifier.fillMaxWidth().animateContentSize(tween(150)),
+        verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(question, style = MaterialTheme.typography.titleMedium,
+            modifier = if (expanded) Modifier.heightIn(max = 160.dp).verticalScroll(rememberScrollState()) else Modifier,
+            maxLines = if (expanded) Int.MAX_VALUE else 3, overflow = TextOverflow.Ellipsis,
+            onTextLayout = { if (!expanded) expandable = it.hasVisualOverflow })
+        if (expandable) StudyButton(
+            stringResource(if (expanded) R.string.tutor_collapse_question else R.string.tutor_expand_question),
+            { expanded = !expanded }, primary = false, compact = true,
+        )
+    }
+}
+
+@Composable
+private fun ExampleQuestion(text: String, tutor: TutorController) {
+    val focus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    var confirming by remember { mutableStateOf(false) }
+    RestoreSheetFocus(confirming, focus)
+    StudyButton(text, {
+        val draft = tutor.question.value
+        if (draft.text.isNotEmpty() || draft.rejected) {
+            keyboard?.hide()
+            confirming = true
+        } else tutor.setQuestion(text)
+    }, Modifier.fillMaxWidth().focusRequester(focus), primary = false)
+    if (confirming) {
+        WordNestSheet(stringResource(R.string.chat_replace_title), LocalGlass.current, { confirming = false }) {
+            Text(text, style = MaterialTheme.typography.titleMedium)
+            Caption(stringResource(R.string.chat_replace_note))
+            StudyButton(stringResource(R.string.chat_keep_original), { confirming = false }, Modifier.fillMaxWidth())
+            StudyButton(stringResource(R.string.chat_replace), {
+                tutor.keepQuestion()
+                tutor.setQuestion(text)
+                confirming = false
+            }, Modifier.fillMaxWidth(), primary = false)
         }
     }
 }

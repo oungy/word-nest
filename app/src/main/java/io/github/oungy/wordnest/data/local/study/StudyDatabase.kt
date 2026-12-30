@@ -28,6 +28,10 @@ import kotlinx.coroutines.flow.Flow
         DailyGoalNotice::class,
         LearningEvent::class,
         ReviewState::class,
+        ReviewMemory::class,
+        RecallEvidence::class,
+        PendingRecall::class,
+        DrillTurn::class,
         Notebook::class,
         NotebookWord::class,
         SavedWord::class,
@@ -37,17 +41,22 @@ import kotlinx.coroutines.flow.Flow
         Article::class,
         ArticleWord::class,
     ],
-    version = 5,
+    version = 9,
     autoMigrations = [
         AutoMigration(from = 1, to = 2),
         AutoMigration(from = 2, to = 3),
         AutoMigration(from = 3, to = 4),
+        AutoMigration(from = 5, to = 6),
+        AutoMigration(from = 6, to = 7),
+        AutoMigration(from = 7, to = 8),
+        AutoMigration(from = 8, to = 9),
     ],
 )
 internal abstract class StudyDatabase : RoomDatabase() {
     abstract fun studyDao(): StudyDao
     abstract fun libraryDao(): LibraryDao
     abstract fun journal(): JournalDao
+    abstract fun drills(): DrillDao
 
     companion object {
         fun open(context: Context, name: String = "wordnest-study.db"): StudyDatabase =
@@ -68,6 +77,17 @@ internal data class PlanProgress(val pending: Int, val completed: Int)
 internal data class PendingBook(val packId: String, val extra: Boolean)
 
 internal data class ActivityDay(val day: Long, val total: Int, val reviews: Int)
+
+// Sort just the IDs for the oldest due date. Read the full dictionary entry for the winner only.
+private const val NextDueId = """
+    SELECT review.wordId FROM review_states AS review
+    LEFT JOIN review_memory AS m ON m.wordId = review.wordId
+    WHERE review.dueDay = (SELECT MIN(dueDay) FROM review_states WHERE dueDay <= :day)
+    ORDER BY CASE COALESCE(m.lastRating,
+        (SELECT rating FROM learning_events e WHERE e.wordId = review.wordId ORDER BY day DESC LIMIT 1))
+        WHEN 'Forgot' THEN 0 WHEN 'Unsure' THEN 1 ELSE 2 END, review.wordId
+    LIMIT 1
+"""
 
 @Dao
 internal interface StudyDao {
@@ -120,6 +140,12 @@ internal interface StudyDao {
 
     @Query("SELECT day, COUNT(*) AS total, SUM(mode = 'Review') AS reviews FROM learning_events WHERE day BETWEEN :start AND :end GROUP BY day ORDER BY day")
     suspend fun activity(start: Long, end: Long): List<ActivityDay>
+
+    @Query("""
+        SELECT day, COUNT(*) AS total, SUM(mode = 'Review') AS reviews FROM learning_events
+        WHERE day = (SELECT MAX(day) FROM learning_events WHERE day < :day) GROUP BY day
+    """)
+    suspend fun lastActivityBefore(day: Long): ActivityDay?
 
     @Query("SELECT w.* FROM learning_events e JOIN study_words w ON w.id=e.wordId WHERE e.day=:day ORDER BY e.rating='Forgot' DESC, e.rating='Unsure' DESC, e.rowid DESC LIMIT 20")
     suspend fun practiceWords(day: Long): List<StudyWord>
@@ -261,17 +287,57 @@ internal interface StudyDao {
     )
     suspend fun nextNewWord(day: Long): StudyWord?
 
-    @Query(
-        """
+    @Query(NextDueId)
+    suspend fun nextDueId(day: Long): String?
+
+    @Query("""
         SELECT word.*, review.intervalDays FROM review_states AS review
-        INNER JOIN study_words AS word ON word.id = review.wordId
-        WHERE review.dueDay <= :day ORDER BY review.dueDay, review.wordId LIMIT 1
-        """,
-    )
+        INNER JOIN study_words AS word ON word.id=review.wordId
+        WHERE review.wordId=($NextDueId)
+    """)
     suspend fun nextDueCard(day: Long): DueCard?
 
-    @Query("SELECT COUNT(*) FROM review_states WHERE dueDay <= :day")
-    suspend fun dueCount(day: Long): Int
+    @Query("""
+        SELECT COUNT(*) AS due, COUNT(CASE WHEN dueDay < :day THEN 1 END) AS overdue
+        FROM review_states WHERE dueDay <= :day
+    """)
+    suspend fun reviewCounts(day: Long): ReviewCounts
+
+    @Query("""
+        SELECT dueDay AS day, COUNT(*) AS total FROM review_states
+        WHERE dueDay BETWEEN :start AND :end GROUP BY dueDay ORDER BY dueDay
+    """)
+    suspend fun scheduledDays(start: Long, end: Long): List<ScheduledDay>
+
+    @Query("SELECT NOT EXISTS(SELECT 1 FROM recall_evidence WHERE hinted = 0)")
+    suspend fun needsRatingGuide(): Boolean
+
+    @Query("SELECT * FROM learning_events WHERE wordId=:id ORDER BY day, rowid")
+    suspend fun eventsFor(id: String): List<LearningEvent>
+
+    @Query("SELECT * FROM review_memory WHERE wordId=:id")
+    suspend fun memory(id: String): ReviewMemory?
+
+    @Upsert
+    suspend fun saveMemory(memory: ReviewMemory)
+
+    @Insert
+    suspend fun insertEvidence(evidence: RecallEvidence)
+
+    @Query("SELECT * FROM recall_evidence WHERE day=:day AND mode=:mode AND wordId=:id")
+    suspend fun evidence(day: Long, mode: String, id: String): RecallEvidence?
+
+    @Query("SELECT * FROM pending_recalls WHERE day=:day AND turn=1 ORDER BY mode, wordId")
+    suspend fun pending(day: Long): List<PendingRecall>
+
+    @Upsert
+    suspend fun savePending(pending: PendingRecall)
+
+    @Query("DELETE FROM pending_recalls WHERE day != :day")
+    suspend fun discardStalePrompts(day: Long)
+
+    @Query("DELETE FROM pending_recalls WHERE day=:day AND mode=:mode AND wordId=:id AND turn=1")
+    suspend fun clearPending(day: Long, mode: String, id: String)
 
     @Query("SELECT * FROM review_states WHERE wordId = :wordId")
     suspend fun reviewState(wordId: String): ReviewState?

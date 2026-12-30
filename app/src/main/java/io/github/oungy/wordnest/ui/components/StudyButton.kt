@@ -67,7 +67,7 @@ internal fun StudyButton(
         else -> colors.onSurface
     }
     Button(
-        onClick, modifier.heightIn(min = 50.dp).focusProperties { canFocus = enabled }, enabled,
+        onClick, modifier.heightIn(min = 50.dp).pressFeedback(source).focusProperties { canFocus = enabled }, enabled,
         shape = ControlShape,
         colors = ButtonDefaults.buttonColors(
             containerColor = fill, contentColor = ink, disabledContainerColor = colors.surfaceVariant,
@@ -76,11 +76,11 @@ internal fun StudyButton(
         contentPadding = if (compact) PaddingValues(horizontal = 4.dp, vertical = 8.dp)
             else PaddingValues(horizontal = 17.dp, vertical = 12.dp),
         elevation = ButtonDefaults.buttonElevation(
-            defaultElevation = if (primary) 2.dp else 1.dp, focusedElevation = 3.dp,
+            defaultElevation = if (primary && !destructive) 3.dp else 0.dp, focusedElevation = 2.dp,
             hoveredElevation = 3.dp, pressedElevation = 0.dp, disabledElevation = 0.dp,
         ),
         border = when {
-            focused -> BorderStroke(2.dp, if (primary || destructive) ink else colors.primary)
+            keyboardFocus(focused) -> BorderStroke(2.dp, if (primary || destructive) ink else colors.primary)
             !primary && enabled && !destructive -> BorderStroke(1.dp, colors.outlineVariant)
             else -> null
         },

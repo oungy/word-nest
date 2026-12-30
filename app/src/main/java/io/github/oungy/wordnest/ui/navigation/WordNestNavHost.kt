@@ -4,6 +4,8 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -21,11 +23,12 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.oungy.wordnest.R
-import io.github.oungy.wordnest.data.local.settings.AppearancePreferences
+import io.github.oungy.wordnest.data.local.settings.EditPreferences
 import io.github.oungy.wordnest.data.local.study.StudyMode
 import io.github.oungy.wordnest.domain.chat.ContextSelection
 import io.github.oungy.wordnest.domain.chat.wordContext
 import io.github.oungy.wordnest.ui.chat.ChatScreen
+import io.github.oungy.wordnest.ui.chat.Operation
 import io.github.oungy.wordnest.ui.chat.ServiceScreen
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.learning.*
@@ -41,7 +44,7 @@ import java.util.function.Consumer
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun WordNestNavHost(
-    study: StudyViewModel, saveFailed: Boolean, update: (AppearancePreferences) -> Unit,
+    study: StudyViewModel, saveFailed: Boolean, update: (EditPreferences) -> Unit,
 ) {
     val state by study.state.collectAsStateWithLifecycle()
     val received by study.received.collectAsStateWithLifecycle()
@@ -49,12 +52,14 @@ internal fun WordNestNavHost(
     val dashboard = state.dashboard
     val tutor by study.tutor.state.collectAsStateWithLifecycle()
     val session = state.session
+    val drill = state.drill
     val revision by study.catalogRevision.collectAsStateWithLifecycle()
     val restored by study.restoredRevision.collectAsStateWithLifecycle()
     var tab by rememberSaveable { mutableStateOf(Destination.Today) }
     var settings by rememberSaveable { mutableStateOf<SettingsPage?>(null) }
     var settingsRoot by rememberSaveable { mutableStateOf(false) }
     var asking by rememberSaveable { mutableStateOf(false) }
+    var externalReader by rememberSaveable { mutableStateOf(false) }
     var practice by rememberSaveable { mutableStateOf(false) }
     var panel by rememberSaveable { mutableStateOf<TodayAction?>(null) }
     val holder = rememberSaveableStateHolder()
@@ -67,6 +72,7 @@ internal fun WordNestNavHost(
             holder.removeState(Destination.Reading.name)
             holder.removeState("practice")
             holder.removeState("exercise")
+            holder.removeState("drill")
         }
         lastRestore = restored
     }
@@ -74,9 +80,13 @@ internal fun WordNestNavHost(
     val focus = remember { TodayAction.entries.associateWith { FocusRequester() } }
     val tabFocus = remember { Destination.entries.associateWith { FocusRequester() } }
     val glass = windowBlurAvailable() && !LocalOptions.current.reduceTransparency
-    var sheetOpen by remember { mutableStateOf(false) }
+    var sheetCount by remember { mutableIntStateOf(0) }
+    val onSheetChange: (Boolean) -> Unit = remember {
+        { opened -> sheetCount = (sheetCount + if (opened) 1 else -1).coerceAtLeast(0) }
+    }
     val windowFocused = LocalWindowInfo.current.isWindowFocused
-    val showNav = session == null && !asking && settings == null && !practice
+    val showNav = drill == null && session == null && !asking && settings == null && !practice &&
+        received == null && !externalReader
     val currentPage = settings
 
     fun open(page: SettingsPage) {
@@ -87,8 +97,9 @@ internal fun WordNestNavHost(
         if (settings == SettingsPage.Data) {
             if (study.transfers.state.value.busy) return
             study.transfers.dismiss()
+            holder.removeState("settings-" + SettingsPage.Data.name)
         }
-        if (settings == SettingsPage.Service) study.tutor.clearError()
+        if (settings == SettingsPage.Service) study.tutor.clearServiceError()
         if (settingsRoot && settings != SettingsPage.Main) {
             settings = SettingsPage.Main
         } else {
@@ -100,9 +111,13 @@ internal fun WordNestNavHost(
     fun ask(context: ContextSelection) {
         if (!study.tutor.state.value.busy) {
             holder.removeState("question")
-            study.tutor.newConversation(context)
+            study.tutor.beginTemporary(context)
             asking = true
         }
+    }
+    fun closeQuestion() {
+        study.tutor.endTemporary()
+        asking = false
     }
     fun dismissPanel() {
         if (tab == Destination.Today && settings == null) returnFocus = panel
@@ -113,6 +128,9 @@ internal fun WordNestNavHost(
         practice = false
         returnFocus = TodayAction.Practice
     }
+    fun pauseDrill() {
+        study.deferDrill()
+    }
     fun endSession() {
         holder.removeState("exercise")
         returnFocus = if (session?.mode == StudyMode.Review) TodayAction.Review else TodayAction.Learn
@@ -121,8 +139,10 @@ internal fun WordNestNavHost(
     BackHandler(enabled = panel == null && (tab != Destination.Today || !showNav)) {
         when {
             settings != null -> closeSettings()
-            asking -> asking = false
+            asking -> closeQuestion()
+            externalReader || received != null -> activity?.finish()
             practice -> endPractice()
+            drill != null -> pauseDrill()
             session != null -> endSession()
             else -> tab = Destination.Today
         }
@@ -131,16 +151,18 @@ internal fun WordNestNavHost(
         val target = returnFocus ?: return@LaunchedEffect
         if (windowFocused && !state.busy && showNav && panel == null && tab == Destination.Today && dashboard != null) {
             val exists = when (target) {
-                TodayAction.Review -> dashboard.dueCount > 0
-                TodayAction.Practice -> dashboard.activity.any { it.day == dashboard.day.toEpochDay() }
+                TodayAction.Drill -> dashboard.drills.pending > 0
+                TodayAction.Review -> dashboard.hasReviewSchedule
+                TodayAction.Practice -> dashboard.practiceActivity != null
                 else -> true
             }
-            focus.getValue(if (exists) target else TodayAction.Books).requestFocus()
+            val fallback = if (target == TodayAction.Drill) TodayAction.Learn else TodayAction.Books
+            focus.getValue(if (exists) target else fallback).requestFocus()
             returnFocus = null
         }
     }
 
-    CompositionLocalProvider(LocalGlass provides glass, LocalSheetVisibility provides { sheetOpen = it },
+    CompositionLocalProvider(LocalGlass provides glass, LocalSheetVisibility provides onSheetChange,
         LocalBookPickerOpen provides (panel == TodayAction.Books)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
             val incoming = received
@@ -151,6 +173,7 @@ internal fun WordNestNavHost(
                         LaunchedEffect(tutor.reading) {
                             if (tutor.reading != null) {
                                 tab = Destination.Reading
+                                externalReader = true
                                 study.receive(null)
                             }
                         }
@@ -166,19 +189,22 @@ internal fun WordNestNavHost(
                 }
                 return@Surface
             }
-            if (incoming is ReceivedText.Word) {
-                DefinitionSheet(study, incoming.value, dismiss = { activity?.finish() }, ask = {
-                    study.receive(null)
-                    ask(it)
-                })
+            if (incoming is ReceivedText.Word && !asking && currentPage == null) {
+                // Preserve the original lookup (including its selected sense) across a temporary question.
+                holder.SaveableStateProvider("incoming-word") {
+                    DefinitionSheet(study, incoming.value, dismiss = { activity?.finish() }, ask = ::ask)
+                }
+                return@Surface
             }
             val chatVisible = currentPage == null && (asking || (showNav && tab == Destination.Tutor))
             // Chat combines the IME and its measured footer in one place. Consuming the IME
             // here as well would make the tabs move with the keyboard.
             val safeArea = if (chatVisible) WindowInsets.systemBars.union(WindowInsets.displayCutout)
                 else WindowInsets.safeDrawing
+            // The chat footer and regular pages share one position even when the IME moves.
+            val marker by animateFloatAsState(tab.ordinal.toFloat(), tween(225), label = "tab position")
             val navigation: @Composable (Boolean) -> Unit = { enabled ->
-                StudyNavigation(tab, tabFocus, enabled) { next ->
+                StudyNavigation(tab, tabFocus, enabled, tutor.operation == Operation.Reading, { marker }) { next ->
                     if (next != tab) {
                         tab = next
                         returnFocus = null
@@ -187,20 +213,24 @@ internal fun WordNestNavHost(
             }
             Column(
                 Modifier.fillMaxSize().windowInsetsPadding(safeArea)
-                    .then(if (sheetOpen && glass) Modifier.blur(10.dp) else Modifier),
+                    .then(if (sheetCount > 0 && glass) Modifier.blur(9.dp) else Modifier),
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
                 Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    val width = Modifier.widthIn(max = 608.dp).fillMaxWidth()
                     val padding = Modifier.padding(horizontal = 20.dp, vertical = 18.dp)
                     val route = when {
                         currentPage != null -> "settings-" + currentPage.name
                         asking -> "question"
                         practice -> "practice"
+                        drill != null -> "drill"
                         session != null -> "exercise"
                         else -> tab.name
                     }
+                    val frame = Modifier.widthIn(max = 608.dp).fillMaxWidth()
                     holder.SaveableStateProvider(route) {
+                        // Keep the editor, practice and grading bars anchored on entry and return.
+                        val anchored = chatVisible || (currentPage == null && (session != null || practice || drill != null))
+                        val width = if (anchored) frame else frame.appear()
                         val page = width.verticalScroll(rememberScrollState()).then(padding)
                         when {
                             currentPage != null -> when (currentPage) {
@@ -209,14 +239,16 @@ internal fun WordNestNavHost(
                                 SettingsPage.Credits -> CreditsScreen(page, ::closeSettings)
                                 SettingsPage.Service -> ServiceScreen(page, study.tutor, ::closeSettings, saveFailed, update)
                                 SettingsPage.Data -> {
-                                    val ai by study.tutor.state.collectAsStateWithLifecycle()
-                                    DataScreen(page, study.transfers, !ai.busy && !ai.loadingReading && !state.busy, ::closeSettings) {
+                                    DataScreen(width, study.transfers, settingsRoot,
+                                        !tutor.busy && !tutor.loadingReading && !state.busy, ::closeSettings) {
                                         panel = TodayAction.Books
                                     }
                                 }
                             }
-                            asking -> ChatScreen(width, study, { open(SettingsPage.Service) }, { asking = false })
-                            practice -> PracticeScreen(page, study, ::endPractice)
+                            asking -> ChatScreen(width, study, { open(SettingsPage.Service) }, ::closeQuestion)
+                            practice -> PracticeScreen(width, study, dashboard?.practiceActivity?.day, ::endPractice)
+                            drill != null -> DrillScreen(drill, state.busy, state.error,
+                                { study.answerDrill(drill, it) }, ::pauseDrill)
                             session != null && dashboard != null -> {
                                 val reviewing = session.mode == StudyMode.Review
                                 val word = when {
@@ -231,6 +263,10 @@ internal fun WordNestNavHost(
                                         session = session, word = word, dashboard = dashboard,
                                         busy = state.busy, error = state.error, speech = speech, study = study,
                                         onBack = ::endSession, onAsk = { ask(wordContext(listOf(it))) },
+                                        onPractice = {
+                                            endSession()
+                                            practice = true
+                                        },
                                         onChooseBooks = {
                                             endSession()
                                             panel = TodayAction.Learn
@@ -244,7 +280,8 @@ internal fun WordNestNavHost(
                                     ::ask, { panel = TodayAction.Books })
                             }
                             tab == Destination.Reading -> ReadingScreen(width, study,
-                                { open(SettingsPage.Service) }, ::ask, update)
+                                { open(SettingsPage.Service) }, ::ask, update,
+                                onExitReceived = if (externalReader) ({ activity?.finish(); Unit }) else null)
                             tab == Destination.Tutor -> ChatScreen(width, study, { open(SettingsPage.Service) }, null, navigation)
                             else -> TodayScreen(page, state, focus, { action ->
                                 when (action) {
@@ -254,6 +291,10 @@ internal fun WordNestNavHost(
                                         } else panel = TodayAction.Learn
                                     }
                                     TodayAction.Review -> study.start(StudyMode.Review)
+                                    TodayAction.Drill -> {
+                                        returnFocus = TodayAction.Drill
+                                        study.startDrills()
+                                    }
                                     TodayAction.Practice -> practice = true
                                     TodayAction.Reading -> if (dashboard != null && tutor.canRead) {
                                         val story = io.github.oungy.wordnest.domain.reading.recommendReading(
@@ -275,10 +316,10 @@ internal fun WordNestNavHost(
                             kotlinx.coroutines.delay(220)
                             showProgress = true
                         }
-                        if (showProgress) LinearProgressIndicator(width.align(Alignment.TopCenter))
+                        if (showProgress) LinearProgressIndicator(frame.align(Alignment.TopCenter))
                     }
                 }
-                if (showNav && !chatVisible && !WindowInsets.isImeVisible) navigation(true)
+                if (showNav && !chatVisible && !WindowInsets.isImeVisible) navigation(!state.busy)
             }
             if (dashboard != null) {
                 when (panel) {

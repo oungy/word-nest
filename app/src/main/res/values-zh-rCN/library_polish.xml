@@ -1,0 +1,11 @@
+<resources>
+    <string name="clear_search">清除搜索</string>
+    <string name="notebook_actions">词本更多操作</string>
+    <string name="notebook_clear_words">清空此词本的词条</string>
+    <string name="notebook_remove_all">移出所有词本</string>
+    <string name="picker_scroll_hint">左右滑动查看已选词，点按即可移除。</string>
+    <string name="picker_remove">移除 %1$s</string>
+    <string name="reading_setup_hint">仅生成短文需要配置 DeepSeek。</string>
+    <string name="article_lookup">文章查词</string>
+    <string name="article_search">搜索文中单词</string>
+</resources>

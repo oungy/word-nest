@@ -1,0 +1,9 @@
+<resources>
+    <string name="tutor_switch_model">切换模型</string>
+    <string name="tutor_find_search">点上方模型名，可为这一问开启联网搜索。</string>
+    <string name="tutor_web_short">可联网</string>
+    <string name="tutor_retry_web">允许这次重试联网搜索</string>
+    <string name="tutor_expand_question">展开完整问题</string>
+    <string name="tutor_collapse_question">收起问题</string>
+    <string name="tutor_testing">正在等待测试回复…</string>
+</resources>

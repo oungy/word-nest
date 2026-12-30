@@ -139,6 +139,15 @@ design/                   # HTML 交互设计预览
 docs/                     # 产品、设计、架构与开发说明
 ```
 
+## 1.0.4 跨日复习验收
+
+[第 2 阶段验收清单](superpowers/plans/2026-12-18-learning-2.md)包含旧版升级、20 词样例、提示与翻卡恢复、积压、离线和备份测试。
+
+1. `ReviewSchedulerTest` 对照 42 次固定作答，同时独立验证拾词的日期和掌握条件。常规编译只需要已提交的 `app/src/test/resources/fsrs6.tsv`。如需重算，在独立 Python 3.11 或更新版本环境安装 `fsrs==6.3.0`，运行 `python tools/review_reference.py`，将标准输出按 UTF-8 和 LF 与 TSV 逐行对比。应用本身不依赖 Python。
+2. `ReviewScheduleTest` 用可控本地日期推进 Room，覆盖同义项去重、同形不同义、两千条积压、重开、跨日、日期回拨、并发、旧规则和格式 4。旧库和旧备份测试见 `LibraryMigrationTest`、`CatalogUpgradeTest`。
+3. `LearningJourneyTest` 从今日进入学习和复习，检查三档选择、中途返回、例句提示、弹层与加练。`TutorJourneyTest` 检查键盘和临时提问。使用专用模拟器回归 320 dp、200% 字号、中英文和浅深色。
+4. 使用与 1.0.3 相同的证书构建 `WordNest-1.0.4-android-universal.apk`，版本号为 13。先核对包与证书，再在测试设备覆盖旧包。跨日试验使用隔离的模拟器，个人手机保持正常时间。
+
 ## 1.0.3 问答与键盘验收
 
 见 [实施与验收计划](superpowers/plans/2026-12-18-learning-1c.md)。在独立测试设备上从 1.0.2 覆盖，比较首次安装时间、收藏、进度、下一词和语言。断网也能测试未配置入口、草稿和键盘。

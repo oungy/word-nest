@@ -29,6 +29,7 @@ import io.github.oungy.wordnest.domain.Rating
 import io.github.oungy.wordnest.ui.learning.StudyViewModel
 import io.github.oungy.wordnest.ui.theme.WordNestTheme
 import java.time.LocalDate
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.*
 import org.junit.Test
@@ -39,6 +40,21 @@ class LearningJourneyTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
     private val automation get() = instrumentation.uiAutomation
+
+    private fun proof(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("wordnestProof") != "yes") return
+        // UI automation can be idle before a Compose animation emits its last frame.
+        SystemClock.sleep(420)
+        automation.waitForIdle(220, 4_000)
+        val bitmap = requireNotNull(automation.takeScreenshot())
+        try {
+            java.io.File(context.cacheDir, "proof-$name.png").outputStream().use {
+                check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it))
+            }
+        } finally {
+            bitmap.recycle()
+        }
+    }
 
     private fun exercise(
         dark: Boolean = false, longCard: Boolean = false, review: Boolean = false, goal: Int = 1,
@@ -118,14 +134,43 @@ class LearningJourneyTest {
         return Rect().also { node(label)!!.getBoundsInScreen(it) }
     }
 
+    private fun tap(box: Rect) {
+        val now = SystemClock.uptimeMillis()
+        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
+            val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
+                box.exactCenterX(), box.exactCenterY(), 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
+        }
+    }
+
+    // API 26 can keep a stale dialog as the active accessibility window after dismissal.
+    private fun withDialogWindows(check: () -> Unit) {
+        val prior = automation.serviceInfo.flags
+        try {
+            automation.serviceInfo = automation.serviceInfo.apply {
+                flags = prior or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+            }
+            check()
+        } finally {
+            automation.serviceInfo = automation.serviceInfo.apply { flags = prior }
+        }
+    }
+
     private fun back() = instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_BACK)
 
     @Test fun restAndReenterAllowsTheSecondAndThirdWordWithoutAnotherReminder() = exercise { db ->
+        find("暂无到期词汇")
+        proof("today-light")
         clickText("开始学习")
         clickText("查看释义")
         clickText("记得")
         waitFor("rest") { node("先休息") != null }
         clickText("先休息")
+        find("暂无到期词汇")
+        assertNull(node("今天已复习完"))
+        find("复习安排")
+        proof("today-goal-met")
         clickText("继续学习")
         find("deadline")
         clickText("查看释义")
@@ -154,6 +199,265 @@ class LearningJourneyTest {
         find("deadline")
     }
 
+    @Test fun inlineMeaningThenClozeDoesNotRevealWordInAccessibilityOrDisturbFormalQueue() =
+        exercise(goal = 12) { db ->
+            clickText("开始学习")
+            fun answer(rating: String) {
+                clickText("查看释义")
+                clickText(rating)
+            }
+            answer("不认识")
+            repeat(3) { answer("记得") }
+            find("日内巩固")
+            find("选出最贴切的释义")
+            proof("drill-options")
+            clickText("日程表，时间安排")
+            find("选对了")
+            assertNull(node("今天跳过这个词的巩固"))
+            tap(location("记录并继续"))
+            find("assignment")
+            repeat(5) { answer("记得") }
+            find("揭晓单词")
+            find("____")
+            proof("drill-cloze")
+            val semantics = nodes().flatMap { listOfNotNull(it.text, it.contentDescription) }
+            for (hidden in listOf("schedule", "问问这个词", "发音", "看例句提示")) {
+                assertFalse(semantics.any { it.contains(hidden, ignoreCase = true) })
+            }
+            clickText("揭晓单词")
+            find("schedule")
+            clickText("想起来了")
+            find("discuss")
+            back()
+            find("明天预计 1 词")
+            proof("today-progress")
+            withDialogWindows {
+                clickText("复习安排")
+                find("巩固回顾")
+                find("今天已练 2 题")
+                find("schedule")
+                back()
+            }
+            val dashboard = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+            assertEquals(9, dashboard.newCompleted)
+            assertEquals(2, dashboard.drills.completed)
+            assertEquals(0, dashboard.drills.pending)
+        }
+
+    @Test fun shortSessionAllowsManualResumeAndSkipWithoutLosingTheBreak() = exercise(dark = true) { db ->
+        clickText("开始学习")
+        clickText("查看释义")
+        clickText("不认识")
+        clickText("巩固一下")
+        clickText("不确定")
+        find("一起核对释义")
+        back()
+        clickText("先休息")
+        clickText("待巩固")
+        find("一起核对释义")
+        assertNull(node("今天跳过这个词的巩固"))
+        tap(location("记录并继续"))
+        clickText("待巩固")
+        find("第 2 轮")
+        find("不确定")
+        clickText("今天跳过这个词的巩固")
+        find("继续学习")
+        val dashboard = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+        assertEquals(1, dashboard.newCompleted)
+        assertEquals(1, dashboard.tomorrowCount)
+        assertEquals(0, dashboard.drills.pending)
+        assertEquals(1, dashboard.drills.completed)
+    }
+
+    @Test fun selectedAnswerSurvivesPauseAndMayBeInvalidatedWithoutScoring() = exercise { db ->
+        clickText("开始学习")
+        clickText("查看释义")
+        clickText("不认识")
+        clickText("巩固一下")
+        clickText("日程表，时间安排")
+        find("选对了")
+        back()
+        clickText("先休息")
+        clickText("待巩固")
+        find("选对了")
+        assertNull(node("今天跳过这个词的巩固"))
+        clickText("此题有误，跳过不计分")
+        find("继续学习")
+        val result = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+        assertEquals(1, result.tomorrowCount)
+        assertEquals(0, result.drills.completed)
+        assertEquals(0, result.drills.pending)
+    }
+
+    @Test fun exampleCanBeHiddenButItsEffectSurvivesExitAndReveal() = exercise(goal = 2) { db ->
+        clickText("开始学习")
+        find("使用提示后，这个词明天会再复习")
+        proof("learn-before-hint")
+        clickText("看例句提示")
+        find("借助提示，明天再练")
+        assertNull(node("使用提示后，这个词明天会再复习。"))
+        clickText("收起例句提示")
+        clickText("查看释义")
+        find("记得")
+        proof("learn-revealed")
+        back()
+        clickText("开始学习")
+        find("借助提示，明天再练")
+        find("记得")
+        assertNull(node("查看释义"))
+        clickText("记得")
+        find("deadline")
+        back()
+        find("明天预计 1 词")
+        val date = LocalDate.now()
+        val data = runBlocking { StudyRepository(db, context.assets).dashboard(date) }
+        assertEquals(1, data.newCompleted)
+        val choice = runBlocking { db.studyDao().evidence(date.toEpochDay(), "New", data.todayIds.single())!! }
+        assertTrue(choice.hinted)
+        assertEquals("Remembered", choice.choice)
+    }
+
+    @Test fun scheduleIsReadOnlyAndKeyboardFocusReturnsWhenDismissed() =
+        exercise(dark = true, review = true, goal = 3) { db ->
+            withDialogWindows {
+                find("还剩 3 词")
+                proof("today-dark")
+                clickText("复习安排")
+                find("未来 7 天")
+                proof("schedule-dark")
+                find("明天")
+                find("模糊")
+                instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+                waitFor("schedule focus restored") { button("复习安排")?.isFocused == true }
+            }
+            // On a scrolled phone the link "复习安排" may be visible before the title "复习".
+            clickText("还剩 3 词")
+            clickText("查看释义")
+            find("忘记")
+            proof("review-dark")
+            clickText("模糊")
+            find("1 / 3")
+            back()
+            find("还剩 2 词")
+            clickText("还剩 2 词")
+            find("1 / 3")
+            clickText("查看释义")
+            back()
+            clickText("还剩 2 词")
+            find("忘记")
+            assertNull(node("查看释义"))
+            val state = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+            assertEquals(1, state.reviewedToday)
+            assertEquals(2, state.dueCount)
+        }
+
+    @Test fun englishFirstRatingGuideAndOptionalPracticeLeaveScheduleAlone() =
+        exercise(language = "en", goal = 1) { db ->
+            clickText("Start learning")
+            clickText("Show meaning")
+            find("Unsure means")
+            clickText("Know")
+            clickText("Take a break")
+            find("No words due for review")
+            withDialogWindows {
+                clickText("Review schedule")
+                find("Next 7 days")
+                back()
+                waitFor("sheet closed") { node("Review schedule") != null && node("Next 7 days") == null }
+                clickText("Spelling practice")
+            }
+            find("Check")
+            back()
+            val state = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()) }
+            assertEquals(1, state.newCompleted)
+            assertEquals(0, state.tomorrowCount)
+            assertEquals(0, state.reviewedToday)
+        }
+
+    @Test fun correctSpellingAfterAReviewCannotEraseTodaysMiss() = exercise(review = true) { db ->
+        clickText("还剩 1 词")
+        clickText("查看释义")
+        clickText("忘记")
+        find("今天已复习完")
+        find("明天预计 1 词")
+        find("巩固一下 · 1 词")
+        proof("review-complete")
+        find("拼写加练")
+        // Only compare coordinates when both controls are visible at once.
+        if (node("巩固一下 · 1 词") != null) {
+            assertTrue(location("巩固一下 · 1 词").top < location("拼写加练").top)
+        }
+        val date = LocalDate.now()
+        val repo = StudyRepository(db, context.assets)
+        val before = runBlocking { repo.dashboard(date) }
+        val id = before.todayIds.single()
+        val state = runBlocking { db.studyDao().reviewState(id) }
+        clickText("拼写加练")
+        find("输入英文拼写")
+        waitFor("spelling input") { nodes().any { it.isEditable } }
+        val args = Bundle().apply {
+            putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "schedule")
+        }
+        assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+        clickText("核对拼写")
+        find("拼写正确")
+        proof("spelling-feedback")
+        clickText("结束练习")
+        find("答对 1 / 1 词")
+        clickText("返回今日")
+        find("今天已复习 1 词")
+        find("明天预计 1 词")
+        assertEquals(before, runBlocking { repo.dashboard(date) })
+        assertEquals(state, runBlocking { db.studyDao().reviewState(id) })
+        assertEquals(listOf("Forgot", "Forgot"), runBlocking { db.studyDao().eventsFor(id).map { it.rating } })
+    }
+
+    @Test fun longPracticePinsInputAndSubmitWhileTheClueScrolls() = exercise(longCard = true) { _ ->
+        clickText("开始学习")
+        clickText("查看释义")
+        clickText("记得")
+        clickText("先休息")
+        clickText("拼写加练")
+        waitFor("empty spelling disabled") { button("核对拼写")?.isEnabled == false }
+        // Measure the anchored controls after the destination finishes entering.
+        automation.waitForIdle(350, 4_000)
+        val pinned = location("核对拼写")
+        val input = nodes().first { it.isEditable }
+        val original = Rect().also { input.getBoundsInScreen(it) }
+        val scroll = nodes().first { it.isScrollable }
+        assertTrue(scroll.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+        automation.waitForIdle(350, 4_000)
+        assertEquals(pinned, location("核对拼写"))
+        assertEquals(original, Rect().also { box -> nodes().first { it.isEditable }.getBoundsInScreen(box) })
+        withDialogWindows {
+            waitFor("focus spelling") {
+                nodes().firstOrNull { it.isEditable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
+            }
+            waitFor("spelling field focused") { nodes().any { it.isEditable && it.isFocused } }
+            val args = Bundle().apply {
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "schedule")
+            }
+            assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            automation.waitForIdle(500, 4_000)
+            assertReachable("核对拼写")
+            val area = Rect().also { requireNotNull(button("核对拼写")).getBoundsInScreen(it) }
+            automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }?.let { keyboard ->
+                assertFalse(Rect.intersects(area, Rect().also { keyboard.getBoundsInScreen(it) }))
+            }
+            proof("spelling-ime")
+            clickText("核对拼写")
+            find("拼写正确")
+            automation.waitForIdle(450, 4_000)
+            assertReachable("结束练习")
+            val finish = location("结束练习")
+            assertTrue(nodes().first { it.isScrollable }.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD))
+            automation.waitForIdle(350, 4_000)
+            assertEquals(finish, location("结束练习"))
+            clickText("结束练习")
+            find("答对 1 / 1 词")
+        }
+    }
+
     private fun assertRatingButtonsAreNeutral() {
         automation.waitForIdle(350, 3_000)
         val screenshot = requireNotNull(automation.takeScreenshot())
@@ -176,6 +480,8 @@ class LearningJourneyTest {
     @Test fun longCardKeepsActionsInPlaceAndAskRestoresTheReadingPosition() =
         exercise(dark = true, longCard = true, goal = 2) { _ ->
             clickText("开始学习")
+            find("查看释义")
+            automation.waitForIdle(350, 4_000)
             val reveal = location("查看释义")
             clickText("查看释义")
             val rating = location("不认识")
@@ -264,21 +570,25 @@ class LearningJourneyTest {
             automation.serviceInfo = automation.serviceInfo.apply {
                 this.flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
+            // On API 26 a stale main window may still expose the same label.
+            // Wait for the test book and for window focus to settle before opening.
+            find("校园与项目协作")
+            automation.waitForIdle(300, 4_000)
             clickText("Daily goal")
             waitFor("goal field") { nodes().any { it.isEditable } }
             automation.waitForIdle(300, 4_000)
-            assertReachable("Done")
+            assertReachable("Save goal")
             waitFor("goal field accepts focus") {
                 nodes().firstOrNull { it.isEditable }?.performAction(AccessibilityNodeInfo.ACTION_CLICK) == true
             }
             waitFor("goal input focused") { nodes().any { it.isEditable && it.isFocused } }
             automation.waitForIdle(500, 4_000)
-            assertReachable("Done")
+            assertReachable("Save goal")
             val keyboard = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
             if (keyboard != null) {
-                val area = Rect().also { requireNotNull(button("Done")).getBoundsInScreen(it) }
+                val area = Rect().also { requireNotNull(button("Save goal")).getBoundsInScreen(it) }
                 val ime = Rect().also { keyboard.getBoundsInScreen(it) }
-                assertFalse("Done $area hidden by keyboard $ime", Rect.intersects(area, ime))
+                assertFalse("Save goal $area hidden by keyboard $ime", Rect.intersects(area, ime))
             }
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
             waitFor("goal focus restored") { button("Daily goal")?.isFocused == true }
@@ -331,12 +641,19 @@ class LearningJourneyTest {
                 putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
             }
             assertTrue(input.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+            if (text.isNotEmpty()) waitFor("goal field reflects $text") {
+                nodes().any { it.isEditable && it.text?.toString() == text.take(9) }
+            }
         }
-        setGoal("0")
-        waitFor("invalid goal") { nodes().any { it.text?.contains("整数") == true } }
-        assertFalse(requireNotNull(button("完成")).isEnabled)
+        for (value in listOf("", "0", "00000001234", "201")) {
+            setGoal(value)
+            waitFor("invalid goal $value") { button("保存目标")?.isEnabled == false }
+        }
+        proof("goal-invalid")
+        setGoal("200")
+        waitFor("maximum goal enabled") { button("保存目标")?.isEnabled == true }
         setGoal("1")
-        clickText("完成")
+        clickText("保存目标")
         find("/  1")
         clickText("开始学习")
         find("schedule")
@@ -390,7 +707,7 @@ class LearningJourneyTest {
         clickText("收藏为生词")
         find("取消收藏")
         back()
-        clickText("词本")
+        tap(location("词本"))
         clickText("生词")
         clickText("schedule")
         find("我的笔记", timeoutMillis = 60_000)
@@ -432,6 +749,67 @@ class LearningJourneyTest {
         find("在单词详情中收藏后")
         back()
         find("浏览词书")
+    }
+
+    @Test fun clearingAllBooksExplainsWhatRemainsAndRequiresExplicitCommit() =
+        exercise(goal = 2, initialBooks = setOf("atlas-B1")) { db ->
+            val repository = StudyRepository(db, context.assets)
+            val before = runBlocking { repository.dashboard(LocalDate.now()) }
+            withDialogWindows {
+                fun clearDraft() {
+                    clickText("在学词书")
+                    find("完成 · 1")
+                    clickText("大学")
+                    clickText("学习与交流")
+                    find("已排新词和复习安排都会保留")
+                    assertReachable("取消全部在学")
+                }
+                clearDraft()
+                back()
+                waitFor("cancelled book selection") { button("在学词书") != null }
+                assertEquals(before.selectedPackIds, runBlocking { db.studyDao().selectedPackIds() })
+                clearDraft()
+                clickText("取消全部在学")
+                waitFor("cleared books") { runBlocking { db.studyDao().selectedPackIds().isEmpty() } }
+            }
+            val after = runBlocking { repository.dashboard(LocalDate.now()) }
+            assertEquals(before.nextNewWord, after.nextNewWord)
+            assertEquals(2, after.pendingCount)
+        }
+
+    @Test fun closingAnEditedNoteAllowsResumingAndDiscardLeavesSavedTextIntact() = exercise { db ->
+        val word = runBlocking { StudyRepository(db, context.assets).dashboard(LocalDate.now()).nextNewWord!! }
+        clickText("开始学习")
+        clickText("收藏为生词")
+        find("取消收藏")
+        back()
+        tap(location("词本"))
+        clickText("生词")
+        clickText("schedule")
+        withDialogWindows {
+            fun enter(value: String) {
+                waitFor("note editor") { nodes().any { it.isEditable } }
+                automation.waitForIdle(300, 4_000)
+                val args = Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
+                }
+                assertTrue(nodes().first { it.isEditable }.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args))
+                waitFor("note text") { nodes().any { it.isEditable && it.text?.contains(value) == true } }
+            }
+            clickText("编辑笔记")
+            enter("on schedule")
+            clickText("取消")
+            clickText("继续编辑")
+            waitFor("unsaved note restored") { nodes().any { it.isEditable && it.text?.contains("on schedule") == true } }
+            clickText("保存")
+            waitFor("saved note") { runBlocking { db.journal().note(word.id).first() == "on schedule" } }
+            clickText("编辑笔记")
+            enter("new draft")
+            instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+            clickText("放弃修改")
+            waitFor("returned to saved note") { button("编辑笔记") != null && node("on schedule") != null }
+            assertEquals("on schedule", runBlocking { db.journal().note(word.id).first() })
+        }
     }
 
     @Test fun selectionPersistsAcrossSearchAndCategoriesUntilCancelledOrApplied() = exercise { db ->
@@ -479,13 +857,8 @@ class LearningJourneyTest {
         assertReachable("选择词书")
         assertReachable("导入词表")
         // A touch can open the dialog before the first hardware key (Escape).
-        val trigger = location("选择词书")
-        val now = SystemClock.uptimeMillis()
-        for (action in listOf(MotionEvent.ACTION_DOWN, MotionEvent.ACTION_UP)) {
-            val event = MotionEvent.obtain(now, SystemClock.uptimeMillis(), action,
-                trigger.exactCenterX(), trigger.exactCenterY(), 0)
-            try { instrumentation.sendPointerSync(event) } finally { event.recycle() }
-        }
+        automation.waitForIdle(350, 4_000)
+        tap(location("选择词书"))
         find("完成 · 1")
         val originalFlags = automation.serviceInfo.flags
         try {

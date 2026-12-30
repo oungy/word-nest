@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_disconnected">The reply was interrupted. Incomplete answers stay out of later requests.</string>
+    <string name="chat_cancelled">Request stopped.</string>
+    <string name="chat_filtered">The service could not return this content. Try rephrasing your question.</string>
+    <string name="chat_forbidden">Access denied. Check the model permissions on your account.</string>
+    <string name="chat_length">The reply reached its output limit. Try a shorter question or a lower effort.</string>
+    <string name="chat_select_model">Your previous model is unavailable. Choose a model to continue.</string>
+    <string name="chat_usage">Output tokens %1$d · Reasoning tokens %2$d</string>
+    <string name="chat_writing">Writing an answer…</string>
+    <string name="chat_reasoning">Thinking…</string>
+    <string name="chat_retry_title">Ask again</string>
+    <string name="chat_brief">Brief answer</string>
+    <string name="chat_retry_note">Resend the original question with the current reference and recent completed exchanges. This uses additional tokens.</string>
+    <string name="chat_retry_max">Max effort can take longer and use more tokens.</string>
+    <string name="chat_confirm_send">Confirm and send</string>
+    <string name="chat_service_changed">DeepSeek settings changed. Check the model before sending again.</string>
+    <string name="chat_thread_changed">This conversation changed or was deleted. Nothing was sent. Check your history.</string>
+</resources>

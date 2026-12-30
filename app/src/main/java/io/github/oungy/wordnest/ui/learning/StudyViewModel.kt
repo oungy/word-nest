@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.withTransaction
+import io.github.oungy.wordnest.data.local.study.DrillAction
+import io.github.oungy.wordnest.data.local.study.DrillCard
 import io.github.oungy.wordnest.data.local.study.LibraryRepository
 import io.github.oungy.wordnest.data.local.study.LibrarySnapshot
 import io.github.oungy.wordnest.data.local.study.StudyDashboard
@@ -34,14 +36,14 @@ import kotlinx.coroutines.launch
 internal data class ExerciseSession(
     val mode: StudyMode,
     val day: LocalDate,
-    val reviewTotal: Int = 0,
-    val reviewed: Int = 0,
+    val resumedRevealedId: String? = null,
     val offerBreak: Boolean = false,
 )
 
 internal data class StudyUiState(
     val dashboard: StudyDashboard? = null,
     val session: ExerciseSession? = null,
+    val drill: DrillCard? = null,
     val busy: Boolean = false,
     val error: StudyError? = null,
 )
@@ -171,17 +173,27 @@ internal class StudyViewModel(
             StudyMode.New -> dashboard.nextNewWord != null
             StudyMode.Review -> dashboard.nextDueWord != null
         }
-        val reviewTotal = if (mode == StudyMode.Review) dashboard.dueCount else 0
+        val revealed = dashboard.pendingRecalls.firstOrNull { it.mode == mode.name && it.revealed }
         mutableState.update {
             // Back can close the break screen while a new card is being read.
-            val next = if (available && it.session === previous) ExerciseSession(mode, day, reviewTotal) else null
+            val next = if (available && it.session === previous) ExerciseSession(mode, day, revealed?.wordId) else null
             it.copy(dashboard = dashboard, session = next)
         }
     }
 
+    fun markCard(wordId: String, hint: Boolean) = runAction(StudyError.Save) {
+        val session = state.value.session ?: return@runAction
+        if (session.offerBreak || state.value.drill != null) return@runAction
+        val dashboard = state.value.dashboard ?: return@runAction
+        val cards = repository.markCard(session.day, session.mode, wordId, hint)
+        val today = LocalDate.now()
+        publish(if (cards == null || today != session.day) repository.dashboard(today)
+            else dashboard.copy(pendingRecalls = cards))
+    }
+
     fun rate(wordId: String, rating: Rating) = runAction(StudyError.Save) {
         val session = state.value.session ?: return@runAction
-        if (session.offerBreak) return@runAction
+        if (session.offerBreak || state.value.drill != null) return@runAction
         val day = LocalDate.now()
         if (day != session.day) {
             publish(repository.dashboard(day))
@@ -195,22 +207,51 @@ internal class StudyViewModel(
         mutableState.update {
             val next = when {
                 !result.accepted || it.session !== session -> it.session
-                session.mode == StudyMode.Review -> session.copy(reviewed = session.reviewed + 1)
                 result.offerBreak -> session.copy(offerBreak = true)
                 else -> session
             }
-            it.copy(dashboard = result.dashboard, session = next)
+            it.copy(dashboard = result.dashboard, session = next,
+                drill = if (next === session) result.drill else null)
         }
     }
 
+    fun startDrills() = runAction(StudyError.Load) {
+        val source = state.value
+        val day = source.dashboard?.day ?: return@runAction
+        val result = repository.openDrills(day)
+        if (result.dashboard.day != day) {
+            publish(result.dashboard)
+            return@runAction
+        }
+        mutableState.update {
+            it.copy(dashboard = result.dashboard, drill = if (it.session === source.session) result.card else null)
+        }
+    }
+
+    fun answerDrill(card: DrillCard, action: DrillAction) = runAction(StudyError.Save) {
+        if (card !== state.value.drill) return@runAction
+        val result = repository.answerDrill(card, action)
+        if (result.dashboard.day.toEpochDay() != card.record.day) {
+            publish(result.dashboard)
+            return@runAction
+        }
+        mutableState.update {
+            it.copy(dashboard = result.dashboard, drill = if (it.drill === card) result.card else null)
+        }
+    }
+
+    fun deferDrill() {
+        mutableState.update { it.copy(drill = null, error = null) }
+    }
+
     fun leaveSession() {
-        mutableState.update { it.copy(session = null, error = null) }
+        mutableState.update { it.copy(session = null, drill = null, error = null) }
     }
 
     private fun publish(dashboard: StudyDashboard) {
         mutableState.update {
-            if (it.session != null && it.session.day != dashboard.day) {
-                it.copy(dashboard = dashboard, session = null, error = StudyError.DayChanged)
+            if ((it.session != null || it.drill != null) && it.dashboard?.day != dashboard.day) {
+                it.copy(dashboard = dashboard, session = null, drill = null, error = StudyError.DayChanged)
             } else {
                 it.copy(dashboard = dashboard)
             }

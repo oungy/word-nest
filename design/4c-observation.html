@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>拾词 · 三周体验记录</title>
+<style>
+:root{color-scheme:light dark;--bg:#fff;--ink:#16171a;--sub:#595f6a;--rule:#e1e4ed;--blue:#2157cd;--panel:#f5f7fc;--bad:#ad3016}
+@media(prefers-color-scheme:dark){:root{--bg:#101113;--ink:#f5f6f9;--sub:#b7bdc9;--rule:#393a40;--blue:#98b6ff;--panel:#1d2027;--bad:#ffb399}}
+body{font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;max-width:1120px;background:var(--bg);color:var(--ink);margin:auto;padding:2rem clamp(14px,4vw,54px) 6rem}
+h1,h2{line-height:1.25;letter-spacing:-.03em;margin:.4em 0}h2{margin-top:2rem}h1{font-size:clamp(28px,4vw,44px)}small,strong{color:var(--blue);font-weight:650}p,summary,output{color:var(--sub);max-width:75ch;font-size:.94rem}summary{cursor:pointer}article{background:var(--panel);padding:14px 18px;border-radius:16px}article p{margin:.25rem 0}section{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(min(286px,100%),1fr));margin:1.25rem 0}
+button,input{font:inherit;color:inherit;border:1px solid var(--rule);background:var(--bg);border-radius:10px;padding:8px}button{cursor:pointer;color:var(--blue);font-weight:600;padding-inline:16px;margin:6px 6px 6px 0}button:hover{background:var(--panel)}button:focus-visible,input:focus{outline:2px solid var(--blue);outline-offset:1px}
+.table{max-height:465px;overflow:auto;border:1px solid var(--rule);border-radius:15px;margin:10px 0}table{width:100%;border-spacing:0;white-space:nowrap;text-align:center;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid var(--rule)}th{position:sticky;background:var(--panel);font-size:.86rem}thead th{top:0;z-index:2;padding:12px 8px}tr th:first-child{left:0}thead th:first-child{z-index:3}input{box-sizing:border-box;min-width:72px;width:100%;text-align:right}tr.invalid th, #err{color:var(--bad)}tr.invalid input{border-color:var(--bad)}
+</style>
+<header><small>WORDNEST　/　4C</small><h1>三周体验记录</h1>
+<p>第 1 周留作旧版基线，第 2、3 周记录新版。没有旧记录就留空，直接从第 8 天填起。每项只填实际观察的数字，空白表示未知，0 表示实测为零。无需输入单词、问题、密钥或个人信息。</p>
+<output id="status" aria-live="polite"></output>　<button id="save">导出 CSV</button><p id="err" role="alert"></p></header>
+<h2>学习与复习</h2>
+<p>每天一行。弱词看前一天不认识或靠提示学会的词，熟词看初学即认识的词首次到期时的表现。两组都只统计当天首次正式复习，独立想起数不能超过实复数，实复数不能超过应复数。</p>
+<section id="weekly"></section>
+<div class="table"><table id="study" aria-label="21 天学习记录"></table></div>
+<details><summary>如何比较两周的数据</summary><p>用接近的词书难度和学习量，排除休息时间。逾期填写当天结束时已过期仍未复习的词数。回想率用全部独立想起数除以实复数，未复习数按每组应复减实复计算。整组填齐才参与该组计算。日均值只统计对应字段有记录的天数。个人记录无法单独证明学习方法的效果。</p></details>
+<h2>AI 问答</h2>
+<p>一次请求一行，重试另记。首段秒数从点击发送算到出现第一段正文。未出正文留空，完整回答填 1，中断或失败填 0。引用按回答中的不同来源计数，逐条打开核对，能支持对应说法的才算核实。费用以账户实际账单为准，无法拆分就留空。</p>
+<section id="quality"></section>
+<div class="table"><table id="ai" aria-label="单次问答记录"></table></div>
+<button id="more">再加 5 次问答</button>
+<p>仅在当前浏览器本地保存。浏览器清理数据、换设备或移动页面文件都可能使旧记录不可见，建议定期导出。页面不连接任何服务。</p>
+<script>
+"use strict";
+const fields = {
+ study:['新词','用时/分','逾期','弱词应复','弱词实复','独立想起','熟词应复','熟词实复','独立想起'],
+ ai:['首段/秒','完整 0/1','引用数','核实数','输入 token','输出 token','费用/元']
+};
+const id=s=>document.getElementById(s), key='wordnest.observation.4c';
+const table={study:[],ai:[]};
+function blank(type){return fields[type].map(()=>'')}
+function load(){
+ try{
+  const raw=JSON.parse(localStorage.getItem(key));
+  if(raw && ['study','ai'].every(k=>Array.isArray(raw[k])&&raw[k].every(row=>Array.isArray(row)&&row.length===fields[k].length&&row.every(v=>typeof v==='string')))&&raw.study.length===21)return raw;
+ }catch{}
+ return {study:Array.from({length:21},()=>blank('study')),ai:Array.from({length:5},()=>blank('ai'))};
+}
+const records=load();
+function valid(type,a){
+ const decimal=type==='study'?[1]:[0,6];
+ if(!a.every((n,i)=>n===null||(Number.isFinite(n)&&n>=0&&n<1e9&&(decimal.includes(i)||Number.isInteger(n)))))return false;
+ const less=(i,j)=>a[i]===null||a[j]===null||a[i]<=a[j];
+ return type==='study'?[3,6].every(i=>less(i+1,i)&&less(i+2,i+1)&&less(i+2,i)):a[1]<=1&&less(3,2);
+}
+function sum(a){return a.reduce((n,x)=>n+x,0)}
+function mean(a){return a.length?(sum(a)/a.length).toFixed(1)+'（'+a.length+'）':'—'}
+function rate(ok,all){return all?(100*ok/all).toFixed(1)+'%（'+ok+'/'+all+'）':'—'}
+function col(rows,i){return rows.map(r=>r[i]).filter(n=>n!==null)}
+function group(rows,i){
+ const a=rows.filter(r=>r.slice(i,i+3).every(n=>n!==null));
+ const due=sum(col(a,i)), seen=sum(col(a,i+1)), yes=sum(col(a,i+2));
+ return a.length?rate(yes,seen)+' · 未复 '+(due-seen):'—';
+}
+function renderTable(type){
+ const el=id(type);
+ const headers=['序号',...fields[type]];
+ el.innerHTML='<thead><tr>'+headers.map(t=>'<th scope="col">'+t+'</th>').join('')+'</tr></thead><tbody></tbody>';
+ table[type]=records[type].map((r,i)=>{
+  const tr=el.tBodies[0].insertRow();
+  const label=type==='study'?'第 '+(i+1)+' 天':'第 '+(i+1)+' 次';
+  tr.innerHTML='<th scope="row">'+label+'</th>';
+  r.forEach((v,j)=>{
+   const input=document.createElement('input');
+   input.inputMode='decimal';input.autocomplete='off';input.value=v;input.maxLength=16;
+   input.setAttribute('aria-label',label+' '+(type==='study'&&[5,8].includes(j)?fields.study[j-1].slice(0,2):'')+fields[type][j]);
+   input.oninput=()=>{r[j]=input.value.trim();update(true)};
+   tr.insertCell().append(input);
+  });
+  return tr;
+ });
+}
+function card(title,lines){return '<article><strong>'+title+'</strong>'+lines.map(s=>'<p>'+s+'</p>').join('')+'</article>'}
+function weekly(rows){
+ return [0,7,14].map((n,i)=>{
+  const a=rows.slice(n,n+7).filter(Boolean);
+  return card(['第 1 周 · 基线','第 2 周 · 新版','第 3 周 · 新版'][i],[
+   '弱词回想　'+group(a,3),'熟词回想　'+group(a,6),
+   '日均新词　'+mean(col(a,0)),'日均分钟　'+mean(col(a,1)),'日均逾期　'+mean(col(a,2))]);
+ }).join('');
+}
+function quality(rows){
+ const a=rows.filter(Boolean);
+ const done=col(a,1),refs=a.filter(r=>r[2]!==null&&r[3]!==null);
+ const total=(i,k)=>{let vals=col(a,i);return vals.length?sum(vals).toFixed(k)+'（'+vals.length+'）':'—'};
+ return card('回答体验',['平均首段秒数　'+mean(col(a,0)),'回答完整率　'+rate(sum(done),done.length),
+ '可核实来源　'+rate(sum(col(refs,3)),sum(col(refs,2)))])+card('已记录用量',['输入 token　'+total(4,0),'输出 token　'+total(5,0),'费用合计（元）　'+total(6,6)]);
+}
+function update(save){
+ let errors=[];
+ function read(type){
+  return records[type].map((row,i)=>{
+   let a=row.map(v=>v===''?null:/^\d+(\.\d+)?$/.test(v)?Number(v):NaN);
+   let ok=valid(type,a);table[type][i].classList.toggle('invalid',!ok);
+   if(!ok)errors.push((type==='study'?'学习第 '+(i+1)+' 天':'问答第 '+(i+1)+' 次'));
+   return ok?a:null;
+  });
+ }
+ id('weekly').innerHTML=weekly(read('study'));id('quality').innerHTML=quality(read('ai'));
+ id('err').textContent=errors.length?errors.join('、')+' 未计入。请检查非负数字、完整标记或分子与分母。':'';
+ id('save').disabled=errors.length>0;
+ if(!save){id('status').textContent='均值与合计后的括号标明记录数。';return}
+ try{localStorage.setItem(key,JSON.stringify(records));id('status').textContent='已保存到当前浏览器'}
+ catch{id('status').textContent='当前浏览器无法保存，请导出 CSV'}
+}
+id('more').onclick=()=>{
+ records.ai.push(...Array.from({length:5},()=>blank('ai')));
+ renderTable('ai');update(true);table.ai[records.ai.length-5].querySelector('input').focus();
+};
+id('save').onclick=()=>{
+ const lines=[];
+ for(const k of ['study','ai']){
+  lines.push([k==='study'?'天数':'问答序号',...fields[k]].join(','));
+  records[k].forEach((r,i)=>lines.push([i+1,...r].join(',')));lines.push('');
+ }
+ const a=document.createElement('a');
+ a.href=URL.createObjectURL(new Blob(['\ufeff',lines.join('\r\n')],{type:'text/csv;charset=utf-8'}));
+ a.download='WordNest-4C.csv';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+renderTable('study');renderTable('ai');update(false);
+</script>
+</html>

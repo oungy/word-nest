@@ -1,0 +1,21 @@
+<resources>
+    <string name="recall_assisted">借助提示，明天再练</string>
+    <string name="recall_resumed">请按上次查看释义前的回想情况选择</string>
+    <string name="recall_guide">「模糊」表示自己想对了，但有些吃力。</string>
+    <string name="practice_recent">取自上次学习</string>
+    <string name="practice_recent_hint">取自上次学习，最多 20 词，不改复习日期。</string>
+    <string name="review_schedule">复习安排</string>
+    <string name="review_week">未来 7 天</string>
+    <string name="review_tomorrow">明天</string>
+    <string name="review_forecast">明天预计 %1$d 词</string>
+    <string name="review_overdue">其中 %1$d 词已逾期</string>
+    <plurals name="review_day_count">
+        <item quantity="other">%1$s，%2$d 词待复习</item>
+    </plurals>
+    <string name="review_forecast_note">仅统计已安排的词，作答后自动更新。</string>
+    <string name="review_order">逾期的词排在前面，同一天到期的先复习较难的。可以随时退出，稍后接着复习。</string>
+    <string name="review_recall_title">怎样选择评分？</string>
+    <string name="review_recall">先在心里作答，再查看释义。独立想对选「记得」，想对但吃力选「模糊」，看了答案才想起选「不认识」或「忘记」。</string>
+    <string name="review_timing">新词选「模糊」、没想起或用过例句提示，明天再练。独立记得的新词会晚些再见。旧词按实际表现调整，忘了就明天再练。</string>
+    <string name="review_credits">跨日复习采用 FSRS-6，参考 Open Spaced Repetition 的 py-fsrs 6.3.0（MIT 许可）。</string>
+</resources>

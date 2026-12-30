@@ -25,8 +25,9 @@
     <string name="reading_highlight">高亮目标词</string>
     <string name="backup_title">备份与恢复</string>
     <string name="backup_export">导出学习备份</string>
-    <string name="backup_import">选择备份并预览</string>
-    <string name="backup_warning">明文 JSON 包含词书、学习记录、个人笔记、词本和阅读文章，请妥善保管。聊天、API Key 和本机偏好不导出。新备份需用 1.0.2 或更高版本恢复。</string>
+    <string name="backup_import">选择并预览 JSON 备份</string>
+    <string name="backup_warning">本次导出为格式 %1$d，需用拾词 %2$s 或更高版本恢复。明文 JSON 含词书、学习与复习记录、个人笔记、词本和阅读文章，请妥善保管。聊天、API Key 和本机偏好不导出。</string>
+    <string name="backup_wait">当前学习或 AI 任务结束后即可恢复备份。</string>
     <string name="backup_preview">恢复预览</string>
     <string name="backup_day">备份时间 %1$s</string>
     <string name="backup_books">%1$d 本词书 · %2$d 个词条 · 已学 %3$d</string>
@@ -41,8 +42,8 @@
     <string name="backup_failed">恢复失败，原有数据已保留。</string>
     <string name="data_read_error">无法读取文件，请检查格式和访问权限。</string>
     <string name="data_write_error">保存失败，请检查剩余空间和访问权限。</string>
-    <string name="data_working">正在本机处理…</string>
-    <string name="import_action">选择文件</string>
+    <string name="data_working">正在本机处理，完成后即可返回。</string>
+    <string name="import_action">选择 CSV 或 TSV 词表</string>
     <string name="import_description">选择 UTF-8 编码的 CSV 或 TSV，每行一个词。前两列单词和释义必填，导入前可预览。</string>
     <string name="import_format">单词 · 释义 · 例句 · 译文 · 词性 · 英文释义 · 义项 ID</string>
     <string name="import_tip">每次最多 10,000 词。默认用文件名识别词书。需要版本更新时，首行用制表符依次分隔 #wordnest、词书 ID、版本号和书名。</string>

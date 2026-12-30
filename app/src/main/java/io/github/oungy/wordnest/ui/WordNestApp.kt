@@ -41,10 +41,10 @@ internal fun WordNestApp(
     CompositionLocalProvider(
         LocalOptions provides appearance, LocalContext provides localized, LocalConfiguration provides configuration,
     ) {
-        WordNestNavHost(study, saveFailed) { options ->
+        WordNestNavHost(study, saveFailed) { change ->
             scope.launch {
                 saveFailed = try {
-                    preferences.update(options)
+                    preferences.update(change)
                     false
                 } catch (_: IOException) {
                     true

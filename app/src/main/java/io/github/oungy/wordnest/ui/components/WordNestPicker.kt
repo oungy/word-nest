@@ -50,7 +50,7 @@ internal fun Modifier.bookPickerTrigger(): Modifier {
 internal fun WordNestPicker(
     title: String,
     onDismiss: () -> Unit,
-    actions: @Composable () -> Unit,
+    actions: (@Composable () -> Unit)? = null,
     initialFocus: FocusRequester? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -88,7 +88,7 @@ internal fun WordNestPicker(
                     interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = dismiss,
                 ))
                 Surface(
-                    Modifier.widthIn(max = 640.dp).fillMaxWidth().statusBarsPadding().imePadding()
+                    Modifier.appear().widthIn(max = 640.dp).fillMaxWidth().statusBarsPadding().imePadding()
                         .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
                     shape = SheetShape, contentColor = colors.onSurface,
                     color = colors.surfaceContainerHigh.copy(alpha = if (LocalGlass.current) .96f else 1f),
@@ -103,11 +103,15 @@ internal fun WordNestPicker(
                                 Text(title, style = if (LocalDensity.current.fontScale > 1.3f) MaterialTheme.typography.titleMedium
                                     else MaterialTheme.typography.titleLarge, maxLines = if (short) 1 else 2,
                                     overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f).semantics { heading() })
-                                if (wide) Box(Modifier.width(162.dp)) { actions() }
+                                if (wide && actions != null) {
+                                    Box(Modifier.width(if (short || LocalDensity.current.fontScale > 1.3f) 214.dp else 162.dp)) {
+                                        actions()
+                                    }
+                                }
                                 SymbolButton(Glyph.Close, stringResource(R.string.cancel), dismiss, solid = false)
                             }
                             content()
-                            if (!wide) actions()
+                            if (!wide) actions?.invoke()
                         }
                     }
                 }

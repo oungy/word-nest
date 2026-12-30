@@ -41,15 +41,17 @@ internal fun DailyLimitSheet(
     onConfirm: (Int) -> Unit,
 ) {
     var draft by rememberSaveable { mutableStateOf(limit.toString()) }
-    val selected = draft.toIntOrNull()?.takeIf { it in DailyLimits }
+    fun currentGoal() = draft.takeIf { it.length <= 8 }?.toIntOrNull()?.takeIf { it in DailyLimits }
+    val selected = currentGoal()
     val keyboard = LocalSoftwareKeyboardController.current
     val inputMode = LocalInputModeManager.current
     val brief = WindowInsets.isImeVisible && tightLayout()
     val inputFocus = remember { FocusRequester() }
     val confirm = {
-        if (selected != null && canConfirm) {
+        val value = currentGoal()
+        if (value != null && canConfirm) {
             keyboard?.hide()
-            onConfirm(selected)
+            onConfirm(value)
         }
     }
     WordNestPicker(
@@ -58,7 +60,7 @@ internal fun DailyLimitSheet(
         initialFocus = inputFocus.takeIf { inputMode.inputMode == InputMode.Keyboard },
         actions = {
             StudyButton(
-                label = stringResource(R.string.apply_selection),
+                label = stringResource(R.string.save_daily_target),
                 modifier = Modifier.fillMaxWidth(),
                 enabled = selected != null && canConfirm,
                 onClick = confirm,
@@ -68,7 +70,8 @@ internal fun DailyLimitSheet(
         Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(vertical = 4.dp)) {
             OutlinedTextField(
                 value = draft,
-                onValueChange = { draft = it.take(8) },
+                // Keep one excess character so a long paste cannot save a valid prefix.
+                onValueChange = { draft = it.take(9) },
                 modifier = Modifier.fillMaxWidth().focusRequester(inputFocus),
                 label = { FieldLabel(stringResource(R.string.daily_goal_input)) },
                 supportingText = {

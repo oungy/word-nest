@@ -1,0 +1,8 @@
+<resources>
+    <string name="passage_rejected">输入共 %1$d 字，超过 %2$d 字限制。这次修改未生效，请缩短后再试。</string>
+    <string name="passage_keep_title">保留当前标题</string>
+    <string name="passage_keep_body">保留当前正文</string>
+    <string name="passage_keep_translation">保留当前译文</string>
+    <string name="passage_no_translation">暂不添加译文</string>
+    <string name="reading_stop_hint">返回会停止生成。切换到其他页面后，点「阅读」可继续查看。</string>
+</resources>

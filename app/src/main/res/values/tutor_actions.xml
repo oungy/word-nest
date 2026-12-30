@@ -1,0 +1,9 @@
+<resources>
+    <string name="tutor_switch_model">Switch model</string>
+    <string name="tutor_find_search">Tap the model above to allow web search for this question.</string>
+    <string name="tutor_web_short">Web on</string>
+    <string name="tutor_retry_web">Allow web search for this retry</string>
+    <string name="tutor_expand_question">Show full question</string>
+    <string name="tutor_collapse_question">Collapse question</string>
+    <string name="tutor_testing">Waiting for the test reply…</string>
+</resources>

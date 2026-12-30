@@ -1,6 +1,7 @@
 package io.github.oungy.wordnest.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
@@ -16,8 +17,8 @@ import io.github.oungy.wordnest.ui.theme.LocalNight
 @Composable
 internal fun LakeArt(modifier: Modifier) {
     val night = LocalNight.current
+    val base = MaterialTheme.colorScheme.surfaceContainer
     Box(modifier.clipToBounds().drawWithCache {
-        val base = if (night) Color(0xff19191c) else Color(0xfff5f5f7)
         val sky = Brush.linearGradient(
             if (night) listOf(Color(0xff212c50), Color(0xff374b74), Color(0xff906969))
             else listOf(Color(0xffbad8ff), Color(0xfffdeccf), Color(0xffffd59f)),

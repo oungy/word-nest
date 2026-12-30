@@ -30,7 +30,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 private enum class Panel(val trigger: String) {
-    Create("create"), Rename("rename"), Delete("delete"), EditWords("words"), Memberships("memberships")
+    Create("create"), More("more"), Rename("more"), Delete("more"), EditWords("words"), Memberships("memberships")
 }
 
 @Composable
@@ -60,7 +60,13 @@ internal fun LibraryScreen(
     var panel by rememberSaveable { mutableStateOf<Panel?>(null) }
     var query by rememberSaveable(group, notebookId) { mutableStateOf("") }
     var needsPracticeOnly by rememberSaveable(group) { mutableStateOf(false) }
-    var restoreFocus by remember { mutableStateOf<String?>(null) }
+    var restoreFocus by rememberSaveable { mutableStateOf<String?>(null) }
+    val importBook = {
+        // Settings replaces the library destination. Restore the correct import
+        // trigger after the original shelf, active filters and scroll return.
+        restoreFocus = "import"
+        onImport()
+    }
     var pendingEdit by rememberSaveable { mutableStateOf<String?>(null) }
     val writing = pendingEdit != null
     var saveFailed by remember { mutableStateOf(false) }
@@ -98,8 +104,7 @@ internal fun LibraryScreen(
     }
     val entry = listed?.word ?: detail?.let { IndexWord(it.id, it.spelling, it.definition, it.chineseDefinition) }
     var lookup by rememberSaveable { mutableStateOf<String?>(null) }
-    val lookupFocus = remember { FocusRequester() }
-    RestoreSheetFocus(lookup != null, lookupFocus)
+    var lookupId by rememberSaveable { mutableStateOf<String?>(null) }
     val activeGroup = group
     val bookWordIds = remember(snapshot.memberships, notebookId) {
         snapshot.memberships.filter { it.notebookId == notebookId }.map { it.wordId }.toSet()
@@ -247,7 +252,7 @@ internal fun LibraryScreen(
             if (dashboard != null) {
                 val id = packId
                 if (id == null) {
-                    BookShelf(modifier, dashboard, shelfScroll, shelfFilter, focusTarget, ::back, onImport) { packId = it }
+                    BookShelf(modifier, dashboard, shelfScroll, shelfFilter, focusTarget, ::back, importBook) { packId = it }
                 } else BookBrowser(
                     modifier, id, state, dashboard, study, snapshot.words, packScroll, focusTarget,
                     packQuery, { packQuery = it }, packFilter, { packFilter = it }, ::back, onBooks,
@@ -260,22 +265,20 @@ internal fun LibraryScreen(
                 PageTitle(book?.name ?: stringResource(checkNotNull(activeGroup).title), back = ::back,
                     maxLines = 2, backModifier = focusTarget("back")) {
                     if (book != null) {
-                        SymbolButton(Glyph.Pen, stringResource(R.string.library_rename), { openPanel(Panel.Rename) },
-                            focusTarget(Panel.Rename.trigger), enabled = !writing)
-                        SymbolButton(Glyph.Delete, stringResource(R.string.library_delete), { openPanel(Panel.Delete) },
-                            focusTarget(Panel.Delete.trigger), enabled = !writing)
+                        SymbolButton(Glyph.More, stringResource(R.string.notebook_actions), { openPanel(Panel.More) },
+                            focusTarget(Panel.More.trigger), enabled = !writing)
                     }
                 }
                 if (saveError != null && panel == null) Notice(saveError, true)
-                if (activeGroup == LibraryGroup.All || book != null && bookWordIds.size > 12) {
+                if (activeGroup == LibraryGroup.All || book != null && (bookWordIds.size > 12 || query.isNotEmpty())) {
                     OutlinedTextField(
                         value = query, onValueChange = { query = it.take(128) }, singleLine = true,
                         label = { FieldLabel(stringResource(R.string.library_search_words), stringResource(R.string.short_search)) },
                         leadingIcon = { Mark(Glyph.Search) },
                         trailingIcon = if (query.isEmpty()) null else {
-                            { SymbolButton(Glyph.Close, stringResource(R.string.cancel), { query = "" }, solid = false) }
+                            { SymbolButton(Glyph.Close, stringResource(R.string.clear_search), { query = "" }, solid = false) }
                         },
-                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp).focusRequester(lookupFocus), shape = ControlShape,
+                        modifier = Modifier.fillMaxWidth().padding(top = 10.dp), shape = ControlShape,
                     )
                 }
                 LazyColumn(Modifier.weight(1f), state = listScroll, verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -307,8 +310,9 @@ internal fun LibraryScreen(
                             Surface(shape = ControlShape, color = MaterialTheme.colorScheme.surfaceContainerHigh) {
                                 ActionRow(result.spelling, {
                                     keyboard?.hide()
+                                    lookupId = result.id
                                     lookup = result.spelling
-                                }, detail = label(result), icon = Glyph.Read)
+                                }, focusTarget(result.id), detail = label(result), icon = Glyph.Read)
                             }
                         }
                         if (matches.size == 24) item { Caption(stringResource(R.string.lookup_more)) }
@@ -338,15 +342,26 @@ internal fun LibraryScreen(
             if (saveError != null && panel == null) Notice(saveError, true)
             val state by study.state.collectAsStateWithLifecycle()
             LibraryHome(snapshot, state.dashboard, { group = it }, { notebookId = it }, { openPanel(Panel.Create) },
-                onImport, onBooks, { browsing = true }, focusTarget)
+                importBook, onBooks, { browsing = true }, focusTarget)
         }
     }
 
     lookup?.let { spelling ->
-        DefinitionSheet(study, spelling, atlasOnly = true, dismiss = { lookup = null }, ask = { lookup = null; onAsk(it) })
+        DefinitionSheet(study, spelling, atlasOnly = true, dismiss = {
+            restoreFocus = lookupId
+            lookup = null
+        }, ask = { lookup = null; onAsk(it) })
     }
     val onDismiss = { if (!writing) dismiss() }
     when (panel) {
+        Panel.More -> if (book != null) {
+            WordNestSheet(stringResource(R.string.notebook_actions), useGlass, onDismiss) {
+                Text(book.name, style = MaterialTheme.typography.titleMedium)
+                ActionRow(stringResource(R.string.library_rename), { openPanel(Panel.Rename) }, icon = Glyph.Pen)
+                StudyButton(stringResource(R.string.library_delete), { openPanel(Panel.Delete) },
+                    Modifier.fillMaxWidth(), primary = false, destructive = true, icon = Glyph.Delete)
+            }
+        }
         Panel.Create, Panel.Rename -> {
             val editing = book.takeIf { panel == Panel.Rename }
             val first = entry?.takeIf { panel == Panel.Create }
@@ -377,6 +392,7 @@ internal fun LibraryScreen(
                 selection = bookWordIds.toList(), canConfirm = !writing,
                 onDismiss = onDismiss, onConfirm = { ids -> write { setWords(book.id, ids) } },
                 searchLabel = stringResource(R.string.library_search_words),
+                clearLabel = stringResource(R.string.notebook_clear_words),
                 emptyLabel = stringResource(R.string.library_no_matches), error = saveError,
             )
         }
@@ -387,6 +403,7 @@ internal fun LibraryScreen(
                 selection = wordNotebookIds.toList(), canConfirm = !writing,
                 onDismiss = onDismiss, onConfirm = { ids -> write { setNotebooks(entry.id, ids) } },
                 searchLabel = stringResource(R.string.library_search_notebooks),
+                clearLabel = stringResource(R.string.notebook_remove_all),
                 emptyLabel = stringResource(R.string.library_no_matching_notebooks), error = saveError,
             )
         }

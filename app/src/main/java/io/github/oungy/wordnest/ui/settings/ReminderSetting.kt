@@ -1,6 +1,7 @@
 package io.github.oungy.wordnest.ui.settings
 
 import android.Manifest
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
@@ -8,7 +9,6 @@ import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -40,6 +40,7 @@ internal fun ReminderSetting(change: (Int) -> Unit) {
     var show by rememberSaveable { mutableStateOf(false) }
     var blocked by remember { mutableStateOf(false) }
     var declined by rememberSaveable { mutableStateOf(false) }
+    var openFailed by remember { mutableStateOf(false) }
     var pending by rememberSaveable { mutableIntStateOf(-1) }
     RestoreSheetFocus(show, focus)
     LifecycleResumeEffect(minutes, show) {
@@ -47,18 +48,18 @@ internal fun ReminderSetting(change: (Int) -> Unit) {
         onPauseOrDispose {}
     }
     val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted && notificationsAvailable(context) && pending in 0..1439) {
+        if (show && granted && notificationsAvailable(context) && pending in 0..1439) {
             change(pending)
             show = false
         } else { blocked = true; declined = true }
         pending = -1
     }
-    ActionRow(stringResource(R.string.reminder), { show = true }, Modifier.focusRequester(focus),
+    ActionRow(stringResource(R.string.reminder), { openFailed = false; show = true }, Modifier.focusRequester(focus),
         detail = when {
             minutes < 0 -> stringResource(R.string.reminder_disabled)
-            blocked -> stringResource(R.string.reminder_blocked)
+            blocked -> clockLabel(minutes) + " · " + stringResource(R.string.reminder_blocked)
             else -> clockLabel(minutes)
-        }, icon = Glyph.Review)
+        }, icon = Glyph.Bell)
     if (!show) return
     val initial = clockLabel(if (minutes < 0) 20 * 60 else minutes)
     var hour by rememberSaveable { mutableStateOf(initial.take(2)) }
@@ -69,9 +70,11 @@ internal fun ReminderSetting(change: (Int) -> Unit) {
     val needPermission = Build.VERSION.SDK_INT >= 33 &&
         context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
     fun save() {
-        if (h == null || m == null) return
+        if (!show || pending >= 0) return
+        val currentHour = hour.toIntOrNull()?.takeIf { it in 0..23 } ?: return
+        val currentMinute = minute.toIntOrNull()?.takeIf { it in 0..59 } ?: return
         keyboard?.hide()
-        val next = h * 60 + m
+        val next = currentHour * 60 + currentMinute
         if (Build.VERSION.SDK_INT >= 33 && needPermission) {
             pending = next
             permission.launch(Manifest.permission.POST_NOTIFICATIONS)
@@ -80,8 +83,15 @@ internal fun ReminderSetting(change: (Int) -> Unit) {
             show = false
         } else blocked = true
     }
-    WordNestSheet(stringResource(R.string.reminder), LocalGlass.current, { show = false }) {
-        Caption(stringResource(R.string.reminder_note))
+    WordNestSheet(stringResource(R.string.reminder), LocalGlass.current, { keyboard?.hide(); show = false }) {
+        Caption(stringResource(R.string.reminder_preset))
+        OptionStrip(listOf(480, 750, 1200), if (h != null && m != null) h * 60 + m else null,
+            label = { clockLabel(it) }, onSelect = {
+                keyboard?.hide()
+                val time = clockLabel(it)
+                hour = time.take(2)
+                minute = time.takeLast(2)
+            })
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             OutlinedTextField(hour, { hour = it.filter(Char::isDigit).take(2) },
                 Modifier.weight(1f), shape = ControlShape, singleLine = true, isError = h == null,
@@ -90,31 +100,32 @@ internal fun ReminderSetting(change: (Int) -> Unit) {
             OutlinedTextField(minute, { minute = it.filter(Char::isDigit).take(2) },
                 Modifier.weight(1f), shape = ControlShape, singleLine = true, isError = m == null,
                 label = { FieldLabel(stringResource(R.string.reminder_minute)) },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { save() }))
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done))
         }
         if (!valid) Caption(stringResource(R.string.reminder_range))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            for (value in listOf(480, 750, 1200)) {
-                val time = clockLabel(value)
-                StudyButton(time, { hour = time.take(2); minute = time.takeLast(2) },
-                    primary = h == value / 60 && m == value % 60)
-            }
-        }
+        Caption(stringResource(R.string.reminder_note))
         if (blocked && (declined || !needPermission || minutes >= 0)) {
             Caption(stringResource(R.string.reminder_blocked))
             val system = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
                 .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
             StudyButton(stringResource(R.string.reminder_open), {
-                runCatching { context.startActivity(system) }
+                openFailed = try {
+                    context.startActivity(system)
+                    false
+                } catch (_: ActivityNotFoundException) {
+                    true
+                } catch (_: SecurityException) {
+                    true
+                }
             }, Modifier.fillMaxWidth(), primary = false, icon = Glyph.Settings)
+            if (openFailed) Notice(stringResource(R.string.reminder_no_settings), true)
         }
         StudyButton(stringResource(R.string.reminder_apply), ::save, Modifier.fillMaxWidth(),
             enabled = valid && (needPermission || !blocked) && pending == -1)
         if (minutes >= 0) {
             StudyButton(stringResource(R.string.reminder_off), {
                 keyboard?.hide()
-                change(-1)
+                if (show && pending < 0) change(-1)
                 show = false
             }, Modifier.fillMaxWidth(), primary = false)
         }

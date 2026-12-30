@@ -38,6 +38,8 @@ data class AppearancePreferences(
     val reminderMinutes: Int = -1,
 )
 
+internal typealias EditPreferences = AppearancePreferences.() -> AppearancePreferences
+
 class PreferencesStore(context: Context) {
     private val app = context.applicationContext
     private val store = app.appearanceStore
@@ -56,10 +58,15 @@ class PreferencesStore(context: Context) {
         store.edit { it[TransparencyKey] = reduce }
     }
 
-    suspend fun update(options: AppearancePreferences) {
-        var changedReminder = false
+    // Apply each gesture inside DataStore's serialized transaction. A second tap can
+    // arrive before Compose has received the result of the first one.
+    internal suspend fun update(change: EditPreferences) {
+        var nextReminder: Int? = null
         store.edit {
-            changedReminder = (it[ReminderKey] ?: -1) != options.reminderMinutes
+            val current = decode(it)
+            val options = current.change()
+            if (current == options) return@edit
+            if (current.reminderMinutes != options.reminderMinutes) nextReminder = options.reminderMinutes
             it[ThemeKey] = options.theme.storedValue
             it[TransparencyKey] = options.reduceTransparency
             it[ReadingSize] = options.readingSize
@@ -73,8 +80,8 @@ class PreferencesStore(context: Context) {
             it[DetailedKey] = options.detailedAnswers
             it[ReminderKey] = options.reminderMinutes
         }
-        if (changedReminder) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            scheduleReminder(app, options.reminderMinutes)
+        nextReminder?.let { minutes ->
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { scheduleReminder(app, minutes) }
         }
     }
 

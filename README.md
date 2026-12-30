@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/wordnest.svg" width="104" height="104" alt="拾词的书页与朝阳图标">
+  <img src="docs/images/wordnest.svg" width="104" height="104" alt="拾词的蓝白翻页图标">
 </p>
 
 <h1 align="center">WordNest · 拾词</h1>
@@ -40,6 +40,10 @@
 以上截图来自 Android 16 模拟器上的 1.0.3 正式包，点击可放大。问答示例展示发送前的页面，没有调用模型。
 
 </details>
+
+> **本地体验进展**　1.0.9（18）采用[蓝白翻页图标和新版界面](docs/superpowers/plans/2026-12-30-interface-109.md)。从今日看学习进度，拼写时直接检查答案，在阅读页切换已保存文章和离线短文。问答可展开重试原文并单独授权这一次搜索。顶部图标对应本地体验版，公开下载和截图仍对应正式版 1.0.3。
+>
+> 此前已加入[跨日复习](docs/superpowers/plans/2026-12-18-learning-2.md)、[日内巩固](docs/superpowers/plans/2026-12-30-learning-3.md)、[联网查证与引用](docs/superpowers/plans/2026-12-30-learning-4b.md)和[草稿保护](docs/superpowers/plans/2026-12-30-learning-4c.md)。备份可读格式 1–5，新写格式 5，需在 1.0.5 或更高版本恢复。
 
 ## 1.0.3 有哪些变化
 

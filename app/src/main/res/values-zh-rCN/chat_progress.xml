@@ -1,0 +1,18 @@
+<resources>
+    <string name="chat_disconnected">回复中断，未完成的内容不会带入后续问答。</string>
+    <string name="chat_cancelled">已停止本次请求。</string>
+    <string name="chat_filtered">服务未能返回这段内容，可以换个问法。</string>
+    <string name="chat_forbidden">当前账号无权使用所选服务，请检查模型权限。</string>
+    <string name="chat_length">已达到本次输出上限，回复未完成。可以缩短问题或降低思考档位。</string>
+    <string name="chat_select_model">原模型已不可用，请重新选择模型。</string>
+    <string name="chat_usage">输出 %1$d tokens，其中思考占 %2$d</string>
+    <string name="chat_writing">正在回答…</string>
+    <string name="chat_reasoning">正在思考…</string>
+    <string name="chat_retry_title">重新提问</string>
+    <string name="chat_brief">简短回答</string>
+    <string name="chat_retry_note">将带上当前参考内容和近期已完成的问答，重新发送原问题。会产生新的用量。</string>
+    <string name="chat_retry_max">最高档可能需要更多时间和用量。</string>
+    <string name="chat_confirm_send">确认发送</string>
+    <string name="chat_service_changed">DeepSeek 设置已变更，请确认模型后再发送。</string>
+    <string name="chat_thread_changed">会话已更新或删除，本次未发送。请在会话历史中查看。</string>
+</resources>

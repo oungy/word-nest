@@ -72,6 +72,41 @@ class WordPickerTest {
         }
     }
 
+    @Test fun removingAndReaddingFirstChipAtLimitKeepsTheNewOrder() {
+        val context = instrumentation.targetContext
+        val name = "full-word-picker.db"
+        context.deleteDatabase(name)
+        val db = StudyDatabase.open(context, name)
+        val picked = AtomicReference<List<String>>()
+        try {
+            val initial = runBlocking {
+                db.seedFixtures()
+                db.libraryDao().pick("*", "", 0, 12)
+            }
+            assertEquals(12, initial.size)
+            ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+                scenario.onActivity { activity ->
+                    activity.setContent {
+                        WordNestTheme {
+                            WordPicker(db, initial, {}) { rows -> picked.set(rows.map { it.id }) }
+                        }
+                    }
+                }
+                val first = initial.first()
+                find("12 / 12")
+                clickText(context.getString(R.string.picker_remove, first.spelling))
+                find("11 / 12")
+                instrumentation.uiAutomation.waitForIdle(350, 4_000)
+                clickText(first.spelling)
+                clickText("12 / 12")
+                assertEquals((initial.drop(1) + first).map { it.id }, picked.get())
+            }
+        } finally {
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     @Test fun firstInstallShowsHowToAddWordsInsteadOfAnImpossibleSearch() {
         val context = instrumentation.targetContext
         val name = "empty-word-picker.db"

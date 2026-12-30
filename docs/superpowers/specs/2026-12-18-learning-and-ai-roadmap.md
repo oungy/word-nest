@@ -1,10 +1,10 @@
 # 拾词 WordNest · 学习与 AI 问答迭代规划
 
-2026 年 12 月 18 日　·　第二版　·　问题复现基线为 1.0.2（11，`d2de158`），1C 正式版为 1.0.3（12）
+2026 年 12 月 18 日　·　第二版　·　问题复现基线为 1.0.2（11，`d2de158`），1C 正式版为 1.0.3（12），第 2 阶段体验版为 1.0.4（13），第 3 阶段为 1.0.5（14），第 4A 阶段为 1.0.6（15），第 4B 阶段为 1.0.7（16），第 4C 阶段为 1.0.8（17）
 
 [体验问答排版](../../../design/tutor-preview.html)　·　[查看原学习方案](2026-12-17-learning-experience-design.md)　·　[查看当前产品规则](../../product-design.md)
 
-**先让问答界面稳定，再把学习闭环做好，最后扩展 AI。** 你已认可 1B 的方向，并选定跨日复习和日内巩固都排在 AI 能力扩展之前。本版替换上一版的交付顺序，保留其中关于目标、换书、复习和巩固的约定。1C 问答界面已在 Android 实现。推理默认值、联网范围和后续学习策略仍为规划。
+**先让问答界面稳定，再把学习闭环做好，最后扩展 AI。** 你已认可 1B 的方向，并选定跨日复习和日内巩固都排在 AI 能力扩展之前。本版替换上一版的交付顺序，保留其中关于目标、换书、复习和巩固的约定。1C 问答界面、第 2 阶段跨日复习和第 3 阶段日内巩固已在 Android 实现。[单次思考档位](../plans/2026-12-30-learning-4a.md)已在本地体验版实现，实际账户未联调。[4B 联网查证](../plans/2026-12-30-learning-4b.md)已接入 Android，本地用受控响应验证，未实测付费账户。4B 起思考档位改为保留到手动更换。[4C 整体验收](../plans/2026-12-30-learning-4c.md)已处理[按钮评估](2026-12-30-button-layout-audit.md)的 P0 和 P1。长期学习效果和真实账户体验单独记录，P2 与整体 UI 风格留待反馈后再定。
 
 ## 一览
 
@@ -13,22 +13,22 @@
 | [1A · 已交付](../plans/2026-12-17-learning-1a.md) | 1.0.1 目标即时生效，达标能继续，词卡操作固定 | 从 20 学到 21，换书先答完原队列，重启能接上 |
 | [1B · 已交付](../plans/2026-12-17-learning-1b.md) | 1.0.2 黑白主题、六册分级书、大学推荐、统一封面 | 旧小词书下架，旧记录和个人导入书保留 |
 | [1C · 已交付](../plans/2026-12-18-learning-1c.md) | 1.0.3 收键盘时四个入口顺势出现。模型移至页头，底部单独提示 | 输入框不反跳，约 360 dp 下不再孤零零显示「法。」 |
-| **2 · 跨日复习** | 陌生和勉强想起的词优先，熟词延后 | 20 个新词里 12 个熟，另有 3 个到期旧词，次日复习 11 个 |
+| [2 · 体验验收](../plans/2026-12-18-learning-2.md) | 陌生和勉强想起的词优先，熟词延后 | 20 个新词里 12 个熟，另有 3 个到期旧词，次日复习 11 个 |
 | **3 · 日内巩固** | 隔几题再辨义、遮词回想，保留独立拼写 | 同一词今天练 3 次只计 1 个，次日任务不被补练抹掉 |
 | **4A · 思考档位** | 能为下一问选快速、轻度、深入或最高，讲解详略另设 | 对照请求验证实际档位。可停止，未完成内容不污染下轮 |
 | **4B · 联网查证** | 需要时允许本次搜索，回答可查看引用和原始出处 | 区分允许、实际搜索、找到可引用来源。未查到时明说 |
 | **4C · 整体验收** | 延续原第 4 轮的体验复验，覆盖学习、阅读、设置和问答 | 分开看记忆效果、学习负担、AI 等待时间、来源质量和费用 |
 
-每个阶段独立验收，通过后再进入下一阶段。第 2 轮开始前先记一周基线，后续边用边记录。原第 4 轮的学习效果观察无需等到 AI 完工。这里沿用学习体验迭代的编号，与仓库早期从零搭建应用的 0–6 阶段分开。
+每个阶段独立验收，通过后再进入下一阶段。真实学习效果可用一周旧版记录作为基线，再连续观察两周。没有记录的日期留空，不从模拟数据推断。原第 4 轮的学习效果观察无需等到 AI 完工。这里沿用学习体验迭代的编号，与仓库早期从零搭建应用的 0–6 阶段分开。
 
 ## 现在点发送会发生什么
 
 ### 接入路径
 
-1. **配置**　在「问答 → 右上角设置 → 验证并获取模型」中，手机直连 `https://api.deepseek.com/models`。列表来自用户账户。保留仍可用的选择，否则优先名称含 flash 的条目。Key 通过 Android Keystore 中的密钥加密后留在本机。问答和生成阅读共用所选模型。见 [配置入口](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/ServiceScreen.kt#L93)、[校验与选择](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt#L99)、[本地保存](../../../app/src/main/java/io/github/oungy/wordnest/data/security/ApiKeyStore.kt#L35)。
-2. **组织输入**　[发送](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt#L149)会调用 [chatPrompt](../../../app/src/main/java/io/github/oungy/wordnest/domain/chat/ChatContext.kt#L21)，组合英语老师指令、主动选中的参考内容、近期完整问答和这次问题。可自由提问，也可带 1–12 个词或文章上下文。问题最多 2,000 个字符，参考最多 6,000 个字符，按 14,000 字符预算保留最多 8 轮完整历史。旧问答仍可本地查看，中断的回答不随下次发送。
-3. **请求模型**　[DeepSeekClient](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/DeepSeekClient.kt#L64) 直接向 `POST /chat/completions` 发 HTTPS 请求，无拾词中转服务。问答输出上限 1,024 tokens，生成阅读为 1,800 并要求 JSON。两者都发送 `thinking.type = disabled`，均未声明 `tools`，没有网页搜索或读链接流程。
-4. **流式显示**　[解析器](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/DeepSeekClient.kt#L80)逐段读取 `delta.content`，结束原因为 `stop` 并收到 `[DONE]` 才认定完整。[Exchange](../../../app/src/main/java/io/github/oungy/wordnest/data/local/study/JournalDao.kt#L38) 保存问题、回答、使用的模型和完成状态。现有「正在等待回复」只表明正文还没到。聊天和 Key 不进入学习备份。
+1. **配置**　在「问答 → 右上角设置 → 验证并获取模型」中，手机直连 `https://api.deepseek.com/models`。列表来自用户账户。首次配置优先选择名称含 flash 的条目。刷新时保留仍可用的选择，原模型下架时请用户重选。Key 通过 Android Keystore 中的密钥加密后留在本机。问答和生成阅读共用所选模型。见 [配置入口](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/ServiceScreen.kt)、[校验与选择](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt)、[本地保存](../../../app/src/main/java/io/github/oungy/wordnest/data/security/ApiKeyStore.kt)。
+2. **组织输入**　[发送](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt)会调用 [chatPrompt](../../../app/src/main/java/io/github/oungy/wordnest/domain/chat/ChatContext.kt#L21)，组合英语老师指令、主动选中的参考内容、近期完整问答和这次问题。可自由提问，也可带 1–12 个词或文章上下文。问题最多 2,000 个字符，参考最多 6,000 个字符，按 14,000 字符预算保留最多 8 轮完整历史。旧问答仍可本地查看，中断的回答不随下次发送。
+3. **请求模型**　[DeepSeekClient](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/DeepSeekClient.kt) 直接向 `POST /chat/completions` 发 HTTPS 请求，无拾词中转服务。问答按四档分别设置 1,024、2,048、4,096、8,192 tokens 上限，生成阅读为 1,800 并要求 JSON，受模型返回的上限约束。快速、测试和阅读关闭思考。4B 可在指定模型上为本次问答声明网页搜索工具，未提供读取用户链接的工具。
+4. **流式显示**　[解析器](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/ChatProtocol.kt)逐段读取 `delta.content`，结束原因为 `stop` 并收到 `[DONE]` 才认定完整。[Exchange](../../../app/src/main/java/io/github/oungy/wordnest/data/local/study/JournalDao.kt) 保存问题、回答、使用的模型、档位、可用的输出统计和完成状态。收到推理信号才切换到「正在思考」，只保存正文。聊天和 Key 不进入学习备份。
 
 「展开讲解」会改变[给模型的文字要求](../../../app/src/main/java/io/github/oungy/wordnest/domain/chat/ChatContext.kt#L26)，请它酌情加入搭配、例句和练习。**回答写多长、推理用多少精力、是否允许查网页，是三个可以分别选择的维度。** 比如一道易混语法题可以深入思考后只给一句结论。
 
@@ -87,18 +87,20 @@ Android 16（API 36）只读模拟器，AOSP LatinIME，三键系统导航，420
 
 沿用[原方案的跨日规则](2026-12-17-learning-experience-design.md#2明天复习什么)。今天学 20 个，其中 12 个独立想起，5 个没想起，3 个想得勉强。若明天另有 3 个不同的旧词到期，且无其他积压，则 **5 + 3 + 3 = 11 个**。12 个熟词至少隔两天再见。旧词忘记也在次日重现。未参加复习的逾期词继续保留。
 
-- **现状与目标**　[现有间隔规则](../../../app/src/main/java/io/github/oungy/wordnest/domain/StudyRules.kt)仍是第 1 版。拟用离线 FSRS-6 做跨日估算，以 90% 为初始目标保持率，对照固定版本参考实现。先独立记录首次回想和提示，明确「模糊」代表独立答对但吃力。提示后才想起按未独立成功处理。日内重试不改长期排期。
-- **按 1B 实际版本迁移**　[Room 当前为 5](../../../app/src/main/java/io/github/oungy/wordnest/data/local/study/StudyDatabase.kt#L40)，[备份当前写格式 3](../../../app/src/main/java/io/github/oungy/wordnest/data/backup/BackupRepository.kt#L73)，能读 1、2、3。上一版规划中的 Room 3 和格式 1 是当时基线。保留旧到期日和历史，首次正式复习后再采用新规则。引入持久化调度状态时一起升级数据结构与备份校验。旧版本读取、新版往返、损坏回滚、跨日、积压、取消选书和重复提交都要测。
+- **调度**　1.0.4 的 [ReviewScheduler](../../../app/src/main/java/io/github/oungy/wordnest/domain/learning/ReviewScheduler.kt) 使用离线 FSRS-6，以 90% 为初始目标保持率，对照固定版本 py-fsrs 6.3.0。先独立记录首次回想和提示，「模糊」代表独立答对但吃力。使用例句提示按未独立成功处理。拼写不改长期排期。
+- **按 1C 实际版本迁移**　[Room 5 → 6](../../../app/src/main/java/io/github/oungy/wordnest/data/local/study/StudyDatabase.kt)，[备份写格式 4](../../../app/src/main/java/io/github/oungy/wordnest/data/backup/BackupRepository.kt)，可读 1–4。保留旧到期日和历史，首次正式复习后再采用新规则。跨日、积压、取消选书、重复提交和恢复的测试见[实施记录](../plans/2026-12-18-learning-2.md)。
 - **验收**　同一词条只入队一次。先证实上述 11 词样例，再测旧档升级后的日期与已掌握筛选。问答或阅读不能添加学习事件。第一天必须先能断网完成学习与复习，再验证可选的 AI 入口。
 
 ### 3　答错后换种方式再想一次
+
+[1.0.5 实施记录](../plans/2026-12-30-learning-3.md)包含实际验收和代码入口。间隔按其他正式作答计，避免补练彼此触发。
 
 沿用[原方案的日内巩固](2026-12-17-learning-experience-design.md#3让答错的词换个方式回来)。以 `postpone` 为例，第一次没想起，隔 3 题辨义，再隔 5 题尝试填回 `Could we ____ the discussion until Friday?`。如果没有可信的干扰项，退回自评。题量不足允许稍后继续。
 
 - 「辨义、主动回想、跨日想起」各自有证据。一天最多自动补练两次，可跳过。首次已独立想起的词不用机械过三关。拼写专项保留。
 - **验收**　即便后两次都答对，这个词今天仍只计一次，明天仍在队列。中断重开恢复题次和提示状态，遮词题的读音、无障碍描述与 AI 入口不能提前揭晓答案。练习记录独立存储，迁移、恢复和统计一起复验。
 
-## 4A　让用户决定这一问要想多深
+## 4A　让用户决定这一问要想多深（1.0.6 历史方案）
 
 **先保持快速回答。** 页头原有模型入口扩展成「Flash · 快速 ⌄」。选择只影响下一次问答，发送后回到默认快速。保留「展开讲解」和回答语言。用户主动切换共享模型时仍提示影响阅读。档位本身不传给模型验证、连接测试或 JSON 阅读生成。
 
@@ -109,7 +111,7 @@ Android 16（API 36）只读模拟器，AOSP LatinIME，三键系统导航，420
 | 深入 | 拆长难句，比较几种译法 | `enabled`，`reasoning_effort = high` |
 | 最高 | 多个语境下反复辨析复杂歧义 | `enabled`，`reasoning_effort = max`，提示可能更慢、用量更高 |
 
-以上按 2026-12-18 的 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)和[模型说明](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)设计。开工前复核最新契约。`/models` 只提供账户可用 ID，结合已确认的能力表决定哪些档位可用。对未知模型显示限制，保留普通问答，禁止静默切模型、提高档位或自动付费重试。
+以上按 2026-12-18 的 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)和[模型说明](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)设计。2026-12-30 开工时重新核对[模型列表](https://api-docs.deepseek.com/zh-cn/api/list-models/)，`/models` 还可能提供 `effort.supported_levels` 和 `max_output_tokens`。已知模型按账户能力收窄，只有 ID 的旧缓存使用兼容表。对未知模型显示限制，保留普通问答，禁止静默切模型、提高档位或自动付费重试。
 
 1. **发送前**　锁定本轮模型、档位、上下文和详略偏好。允许取消选择。对话已有回复不跟着新设置改标签。失败重试明确展示将使用的配置，保留问题，只有用户主动确认后才再次请求。
 2. **等待时**　用「等待回复」「正在思考」「正在回答」描述可确认的状态，全程能停止。区分推理片段与最终正文，只显示和保存正文，原始推理不写入日志、历史或备份。不能只翻转 `disabled` 就宣布完成。
@@ -117,6 +119,8 @@ Android 16（API 36）只读模拟器，AOSP LatinIME，三键系统导航，420
 4. **验收**　同一短题四档分别核对请求。再交叉验证「快速 + 展开讲解」「深入 + 简答」。覆盖只有推理片段就停止、断流、余额不足、无权限、切模型与重开历史。旧会话无新增字段时仅显示原模型。阅读仍能生成、校验和保存。
 
 ## 4B　需要时查网页，回答能回到原文
+
+**1.0.7 调整**　用户明确要求记住思考档位，发出后、打开其他会话或重启时都不重置。暂不支持已选档位时临时用快速，切回兼容模型可恢复。联网授权仍然仅限本次。以下保留设计与验收基准，实际覆盖范围以[交付记录](../plans/2026-12-30-learning-4b.md)为准。
 
 **默认关闭，按问题授权。** 在同一面板提供「本次允许搜索」。发送前页头有可见标志，用户可取消。发送后恢复关闭，继续追问或重试需要重新选择。第一次使用说明参考内容和近期问答会发送给 DeepSeek，服务端可能依据这些内容形成检索词。用户可先移除上下文或新建空白会话。默认不发送整本词书、个人笔记或未选文章。
 

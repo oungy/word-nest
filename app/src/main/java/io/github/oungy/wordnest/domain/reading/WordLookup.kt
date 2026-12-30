@@ -6,6 +6,10 @@ import java.util.Locale
 // paragraph boundaries or punctuation when locating a touched character.
 private val token = Regex("""[A-Za-z]+(?:['’-][A-Za-z]+)*""")
 
+// The keyboard and screen-reader picker follows the same token boundaries as a tap.
+internal fun articleWords(text: String): List<String> = token.findAll(text)
+    .map { it.value }.filter { it.length <= 96 }.distinctBy { it.lowercase(Locale.ROOT) }.toList()
+
 internal fun wordAt(text: String, offset: Int): String? {
     if (offset !in text.indices) return null
     return token.findAll(text).takeWhile { it.range.first <= offset }

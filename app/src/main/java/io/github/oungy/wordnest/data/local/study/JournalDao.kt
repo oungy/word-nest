@@ -42,6 +42,11 @@ internal data class Exchange(
     val answer: String,
     val model: String,
     val complete: Boolean,
+    val effort: String? = null,
+    val completionTokens: Int? = null,
+    val reasoningTokens: Int? = null,
+    val safetyTokens: Int? = null,
+    val webHistory: String? = null,
 )
 
 @Entity(tableName = "articles")
