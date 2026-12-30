@@ -27,7 +27,7 @@ internal data class ServiceConfig(
     val ready: Boolean get() = model.isNotBlank() && selected != null
 }
 
-// Cache only the account's limits. The effort chosen for one question is never a preference.
+// Cache account limits separately from the learner's preferred effort.
 private fun encodeCapabilities(catalog: List<ModelInfo>): String = JSONObject().apply {
     for (model in catalog) {
         put(model.id, JSONObject().apply {
@@ -53,12 +53,23 @@ private fun cachedModel(id: String, data: JSONObject?): ModelInfo {
     return ModelInfo(id, supported, limit)
 }
 
-/** Use on IO only. No API secret is ever returned to the UI. */
+/** Run key and account operations on IO. No API secret is ever returned to the UI. */
 // The KTX edit extension does not expose commit() failure. Never report an unsaved key as verified.
 @android.annotation.SuppressLint("UseKtx")
 internal class ApiKeyStore(context: Context, private val alias: String = "wordnest.deepseek.v1") {
     private val prefs = context.getSharedPreferences(alias, Context.MODE_PRIVATE)
+    private val preferences = context.getSharedPreferences("$alias.preferences", Context.MODE_PRIVATE)
     private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+
+    // This survives account removal. A model's temporary fallback must never overwrite it.
+    fun preferredEffort(): Effort {
+        val saved = preferences.all["effort"] as? String
+        return Effort.entries.firstOrNull { it.name == saved } ?: Effort.Quick
+    }
+
+    fun preferEffort(effort: Effort) {
+        preferences.edit().putString("effort", effort.name).apply()
+    }
 
     fun config(): ServiceConfig {
         if (!prefs.contains("payload")) return ServiceConfig()

@@ -43,7 +43,7 @@ class TutorControllerTest {
 
     private suspend fun TutorController.idle(): TutorState = withTimeout(10_000) { state.first { !it.busy && !it.loadingReading } }
 
-    @Test fun singleUseEffortSurvivesNeitherSendNorCancellationButHistoryKeepsIt() = runBlocking {
+    @Test fun preferredEffortSurvivesStopSendHistorySwitchAndReopening() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val name = "effort-controller.db"
         context.deleteDatabase(name)
@@ -91,7 +91,7 @@ class TutorControllerTest {
             tutor.send("Explain book", true)
             val active = withTimeout(8_000) { tutor.state.first { it.thinking } }
             assertEquals(Effort.Max, active.activeEffort)
-            assertEquals(Effort.Quick, active.effort)
+            assertEquals(Effort.Max, active.effort)
             assertTrue(tutor.draft.value.isEmpty())
             tutor.selectEffort(Effort.Low)
             tutor.choose("unknown")
@@ -99,9 +99,10 @@ class TutorControllerTest {
             val stopped = tutor.idle()
             assertEquals(AiIssue.Cancelled, stopped.error)
             assertEquals("deepseek-flash", stopped.service.model)
-            assertEquals(Effort.Quick, stopped.effort)
+            assertEquals(Effort.Max, stopped.effort)
             assertTrue(stopped.messages.single().answer.isEmpty())
             assertFalse(stopped.messages.single().complete)
+            tutor.selectEffort(Effort.Quick)
             tutor.send("Explain book", true, detailed = true)
             assertTrue(tutor.idle().messages.last().complete)
             assertTrue(prompts.last().messages.first().text.contains("practice question"))
@@ -120,19 +121,31 @@ class TutorControllerTest {
             assertEquals(AiIssue.Length, cut.error)
             assertEquals("Hello there", cut.messages.last().answer)
             assertFalse(cut.messages.last().complete)
-            assertEquals(Effort.Quick, cut.effort)
+            assertEquals(Effort.Low, cut.effort)
             assertEquals(listOf(Effort.Max, Effort.Quick, Effort.High, Effort.Low), calls)
             val thread = cut.conversation!!.id
             tutor.selectEffort(Effort.High)
             tutor.newConversation()
-            assertEquals(Effort.Quick, tutor.state.value.effort)
+            assertEquals(Effort.High, tutor.state.value.effort)
             tutor.openThread(thread)
+            assertEquals(Effort.High, tutor.idle().effort)
             assertEquals(cut.messages, tutor.idle().messages)
             tutor.selectEffort(Effort.Max)
             tutor.choose("unknown")
             assertEquals(Effort.Quick, tutor.idle().effort)
-            tutor.selectEffort(Effort.Max)
+            tutor.selectEffort(Effort.Low)
+            tutor.allowSearch(true)
+            assertFalse(tutor.state.value.allowSearch)
             assertEquals(Effort.Quick, tutor.state.value.effort)
+            assertEquals(Effort.Max, tutor.state.value.preferred)
+            tutor.choose("deepseek-flash")
+            assertEquals(Effort.Max, tutor.idle().effort)
+            val reopened = TutorController(scope, db, ApiKeyStore(context, "wordnest.test.effort"),
+                OfflineDictionary(context.assets, db.libraryDao()), service)
+            assertEquals(Effort.Max, reopened.idle().effort)
+            reopened.selectEffort(Effort.Quick)
+            tutor.refreshService()
+            assertEquals(Effort.Quick, withTimeout(8_000) { tutor.state.first { it.effort == Effort.Quick } }.effort)
         } finally {
             scope.cancel()
             store.clear()
@@ -166,7 +179,7 @@ class TutorControllerTest {
                     tutor.cancel()
                 }
             }
-            assertEquals(Effort.Quick, tutor.idle().effort)
+            assertEquals(Effort.Max, tutor.idle().effort)
             assertEquals(question, tutor.question.value)
             assertTrue(service.prompts.isEmpty())
             tutor.clearServiceError()
@@ -176,7 +189,8 @@ class TutorControllerTest {
             tutor.send(question, true)
             assertEquals(AiIssue.ServiceChanged, tutor.idle().error)
             assertEquals(question, tutor.question.value)
-            assertEquals(Effort.Quick, tutor.state.value.effort)
+            assertEquals(Effort.High, tutor.state.value.effort)
+            tutor.selectEffort(Effort.Quick)
             assertTrue(service.prompts.isEmpty())
             service.pause = true
             tutor.send(question, true)

@@ -4,6 +4,7 @@ import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.domain.chat.ModelInfo
 import io.github.oungy.wordnest.domain.chat.Prompt
 import io.github.oungy.wordnest.domain.chat.TokenUsage
+import io.github.oungy.wordnest.domain.chat.WebEvidence
 import java.io.IOException
 import java.io.InputStream
 import java.net.SocketTimeoutException
@@ -16,6 +17,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.suspendCancellableCoroutine
 
 internal enum class AiIssue {
@@ -52,6 +54,12 @@ internal interface TutorService {
         if (effort != Effort.Quick || effort !in model.supported) throw AiFailure(AiIssue.Request)
         return complete(key, model.id, prompt, onPart = onPart)
     }
+
+    suspend fun search(
+        key: String, model: ModelInfo, prompt: Prompt, effort: Effort,
+        onThinking: () -> Unit, onUsage: (TokenUsage) -> Unit, onSearching: (Boolean) -> Unit,
+        onPart: (String) -> Unit,
+    ): Pair<String, WebEvidence> = throw AiFailure(AiIssue.Request)
 }
 
 internal class DeepSeekClient(
@@ -91,8 +99,25 @@ internal class DeepSeekClient(
         }
     }
 
+    override suspend fun search(
+        key: String, model: ModelInfo, prompt: Prompt, effort: Effort,
+        onThinking: () -> Unit, onUsage: (TokenUsage) -> Unit, onSearching: (Boolean) -> Unit,
+        onPart: (String) -> Unit,
+    ): Pair<String, WebEvidence> {
+        val owner = currentCoroutineContext()
+        return request("chat/completions", key, searchBody(model, prompt, effort), effort, maxBytes = 8_000_000) {
+            consumeWebStream(it.bufferedReader(), key,
+                onThinking = { owner.ensureActive(); onThinking() },
+                onUsage = { usage -> owner.ensureActive(); onUsage(usage) },
+                onSearching = { active -> if (owner.isActive) onSearching(active) },
+                emit = { part -> owner.ensureActive(); onPart(part) },
+            )
+        }
+    }
+
     private suspend fun <T> request(
-        path: String, key: String, payload: String?, effort: Effort = Effort.Quick, read: (InputStream) -> T,
+        path: String, key: String, payload: String?, effort: Effort = Effort.Quick,
+        maxBytes: Int = 4_000_000, read: (InputStream) -> T,
     ): T = suspendCancellableCoroutine { continuation ->
         val worker = Dispatchers.IO.asExecutor()
         val live = AtomicReference<HttpsURLConnection?>()
@@ -136,7 +161,7 @@ internal class DeepSeekClient(
                             if (!continuation.isActive) throw AiFailure(AiIssue.Interrupted)
                             val n = super.read(b, off, len)
                             if (n > 0) size += n
-                            if (size > 4_000_000) throw AiFailure(if (streaming) AiIssue.Length else AiIssue.Invalid)
+                            if (size > maxBytes) throw AiFailure(if (streaming) AiIssue.Length else AiIssue.Invalid)
                             return n
                         }
                     }

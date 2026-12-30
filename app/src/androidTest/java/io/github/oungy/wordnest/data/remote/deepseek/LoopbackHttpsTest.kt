@@ -5,6 +5,7 @@ import android.security.keystore.KeyProperties
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.domain.chat.Message
+import io.github.oungy.wordnest.domain.chat.SearchOutcome
 import io.github.oungy.wordnest.domain.chat.TokenUsage
 import io.github.oungy.wordnest.domain.chat.Prompt
 import java.io.BufferedInputStream
@@ -73,9 +74,10 @@ class LoopbackHttpsTest {
                 val synthetic = UUID.randomUUID().toString()
                 val first = CountDownLatch(1)
                 val thinking = CountDownLatch(1)
+                val searching = CountDownLatch(1)
                 val events = mutableListOf<String>()
                 val peer = async(Dispatchers.IO) {
-                    for (status in listOf(200, 200, 200, 401, 402, 403, 429, 503)) {
+                    for (status in listOf(200, 200, 200, 200, 401, 402, 403, 429, 503)) {
                         listener.accept().use connection@{ socket ->
                             socket.soTimeout = 10_000
                             val request = readRequest(socket, synthetic)
@@ -92,6 +94,24 @@ class LoopbackHttpsTest {
                                 check(json["messages"].asJsonArray[0].asJsonObject.text("content") == "怎么用 book？")
                                 check(json["stream"].asBoolean && !request.contains(synthetic))
                                 write("HTTP/1.1 200 OK\r\nConnection: close\r\nContent-Type: text/event-stream\r\n\r\n")
+                                if (json.has("tools")) {
+                                    check(json["tools"].asJsonArray.single().asJsonObject.text("type") == "deepseek_web_search")
+                                    check(!json.has("tool_choice") && !json.has("response_format"))
+                                    val start = """{"id":"search1","type":"deepseek_web_search","index":0,"kind":"search"}"""
+                                    val link = "https://example.org/verbs"
+                                    val sources = """[{"type":"url","url":"$link","title":"Book"}]"""
+                                    val call = start.dropLast(1) + ""","status":"completed","sources":$sources}"""
+                                    val cite = """{"url":"$link","start_index":1,"end_index":3}"""
+                                    val event = """{"type":"call_started","step":0,"call":$start}"""
+                                    write("""data: {"choices":[{"delta":{},"server_tool_event":$event}]}""" + "\n\n")
+                                    check(searching.await(5, TimeUnit.SECONDS))
+                                    val tools = """[{"index":0,"calls":[$call]}]"""
+                                    val refs = """[{"type":"url_citation","url_citation":$cite}]"""
+                                    val delta = """{"content":"📖预订","server_tool_calls":$tools,"annotations":$refs}"""
+                                    write("""data: {"choices":[{"delta":$delta,"finish_reason":"stop"}]}""" + "\n\n")
+                                    write("data: [DONE]\n\n")
+                                    return@connection
+                                }
                                 if (json.has("reasoning_effort")) {
                                     check(json.text("reasoning_effort") == "high")
                                     check(json["thinking"].asJsonObject.text("type") == "enabled")
@@ -126,6 +146,14 @@ class LoopbackHttpsTest {
                     assertEquals("预订📖", reply)
                     assertEquals(listOf("预订", "📖", "预订📖"), events)
                     assertEquals(listOf(TokenUsage(23, 18, null)), counts)
+                    val states = mutableListOf<Boolean>()
+                    val (answer, evidence) = client.search(synthetic, info, prompt, Effort.Quick,
+                        { fail() }, {}, { states.add(it); if (it) searching.countDown() }, {})
+                    assertEquals(listOf(true, false), states)
+                    assertEquals(SearchOutcome.Cited, evidence.outcome)
+                    val citation = evidence.citations.single()
+                    assertEquals("预订", answer.substring(citation.start, citation.end))
+                    assertEquals("https://example.org/verbs", citation.url)
                     for (expected in listOf(AiIssue.Auth, AiIssue.Balance, AiIssue.Forbidden, AiIssue.RateLimit, AiIssue.Busy)) {
                         val failure = runCatching { client.complete(synthetic, model, prompt) }.exceptionOrNull()
                         assertEquals(expected, (failure as AiFailure).issue)

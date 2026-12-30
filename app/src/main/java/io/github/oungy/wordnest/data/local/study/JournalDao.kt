@@ -46,6 +46,7 @@ internal data class Exchange(
     val completionTokens: Int? = null,
     val reasoningTokens: Int? = null,
     val safetyTokens: Int? = null,
+    val webHistory: String? = null,
 )
 
 @Entity(tableName = "articles")

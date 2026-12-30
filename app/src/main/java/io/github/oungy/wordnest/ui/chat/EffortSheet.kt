@@ -37,15 +37,30 @@ private fun Effort.hint(): Int = when (this) {
 
 @Composable
 internal fun EffortSheet(
-    config: ServiceConfig, effort: Effort, busy: Boolean,
+    state: TutorState, allowSearch: (Boolean) -> Unit,
     select: (Effort) -> Unit, choose: (String) -> Unit, dismiss: () -> Unit,
 ) {
     val focus = remember { FocusRequester() }
+    val config = state.service
+    val busy = state.busy
     val quickOnly = config.supported.size == 1
-    val selected = effort.takeIf { it in config.supported } ?: Effort.Quick
+    val selected = state.effort
     WordNestSheet(stringResource(R.string.effort_title), LocalGlass.current, dismiss,
         onExpanded = { if (!busy) focus.requestFocus() }) {
-        Caption(stringResource(if (quickOnly) R.string.effort_quick_only else R.string.effort_next))
+        if (state.supportsSearch) {
+            ChoiceRow(
+                title = stringResource(R.string.web_once), selected = state.allowSearch, multiple = true,
+                description = stringResource(R.string.web_explain), enabled = !busy,
+                modifier = Modifier.focusRequester(focus),
+                onSelect = {
+                    allowSearch(!state.allowSearch)
+                    dismiss()
+                },
+            )
+        } else Caption(stringResource(R.string.web_model_only))
+        if (state.preferred != selected) {
+            Caption(stringResource(R.string.effort_fallback, state.preferred.label()))
+        } else Caption(stringResource(if (quickOnly) R.string.effort_quick_only else R.string.effort_next))
         Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in Effort.entries) {
                 val available = option in config.supported
@@ -53,10 +68,10 @@ internal fun EffortSheet(
                 val current = option == selected
                 ChoiceRow(
                     title = option.label(), selected = current, onSelect = {
-                        if (!current) select(option)
+                        if (state.preferred != option) select(option)
                         dismiss()
                     },
-                    modifier = if (current) Modifier.focusRequester(focus) else Modifier,
+                    modifier = if (current && !state.supportsSearch) Modifier.focusRequester(focus) else Modifier,
                     description = stringResource(if (available) option.hint() else R.string.effort_unavailable),
                     enabled = available && !busy,
                 )

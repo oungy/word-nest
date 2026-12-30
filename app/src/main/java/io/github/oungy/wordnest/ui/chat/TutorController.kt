@@ -19,7 +19,10 @@ internal enum class Operation { Setup, Check, Chat, Reading, Local }
 
 internal data class TutorState(
     val service: ServiceConfig = ServiceConfig(),
-    val effort: Effort = Effort.Quick,
+    val preferred: Effort = Effort.Quick,
+    val allowSearch: Boolean = false,
+    val activeSearch: Boolean = false,
+    val searching: Boolean = false,
     val activeEffort: Effort? = null,
     val streamingId: String? = null,
     val thinking: Boolean = false,
@@ -35,6 +38,8 @@ internal data class TutorState(
     val truncated: Boolean = false,
     val reading: Reading? = null,
 ) {
+    val effort get() = preferred.takeIf { it in service.supported } ?: Effort.Quick
+    val supportsSearch get() = service.ready && service.model == WEB_MODEL
     val busy get() = operation != null
     val canRead get() = !loadingReading && operation != Operation.Reading
     val canStop get() = operation in listOf(Operation.Chat, Operation.Check, Operation.Reading, Operation.Setup)
@@ -65,14 +70,21 @@ internal class TutorController(
 
     init {
         launch(Operation.Local) {
-            val saved = withContext(Dispatchers.IO) { store.config() }
-            data.update { it.copy(service = saved) }
+            val (config, preferred) = withContext(Dispatchers.IO) { store.config() to store.preferredEffort() }
+            data.update { it.copy(service = config, preferred = preferred) }
         }
     }
 
     fun selectEffort(effort: Effort) {
+        val state = data.value
+        if (state.busy || !state.service.ready || effort !in state.service.supported) return
+        store.preferEffort(effort)
+        data.update { it.copy(preferred = effort) }
+    }
+
+    fun allowSearch(allowed: Boolean) {
         data.update {
-            if (!it.busy && it.service.ready && effort in it.service.supported) it.copy(effort = effort) else it
+            if (!allowed || !it.busy && it.supportsSearch) it.copy(allowSearch = allowed) else it
         }
     }
 
@@ -91,8 +103,9 @@ internal class TutorController(
         if (data.value.busy) return
         data.update {
             it.copy(operation = operation, error = null, errorSource = null,
-                // Consume the choice before even the first suspension. Stop is already available.
-                effort = if (operation == Operation.Chat) Effort.Quick else it.effort,
+                // Search permission belongs to a single request, even if it is stopped immediately.
+                activeSearch = operation == Operation.Chat && it.allowSearch && it.supportsSearch,
+                allowSearch = false,
                 activeEffort = it.effort.takeIf { operation == Operation.Chat })
         }
         pending = scope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -108,7 +121,8 @@ internal class TutorController(
             } finally {
                 synchronized(live) {
                     live.value = ""
-                    data.update { it.copy(operation = null, activeEffort = null, streamingId = null, thinking = false) }
+                    data.update { it.copy(operation = null, activeEffort = null, streamingId = null,
+                        thinking = false, searching = false, activeSearch = false) }
                 }
             }
         }
@@ -119,22 +133,25 @@ internal class TutorController(
         val before = data.value
         if (before.busy) return
         scope.launch {
-            val saved = withContext(Dispatchers.IO) { store.config() }
+            val (saved, preferred) = withContext(Dispatchers.IO) { store.config() to store.preferredEffort() }
             data.update {
-                if (it.busy || it.service != before.service || saved == it.service) it
-                else it.copy(service = saved, effort = Effort.Quick, checkReply = "")
+                if (it.busy || it.service != before.service || it.preferred != before.preferred) it
+                else if (saved == it.service) it.copy(preferred = preferred)
+                else it.copy(service = saved, preferred = preferred, checkReply = "", allowSearch = false)
             }
         }
     }
 
     private suspend fun secret(): String {
-        val expected = data.value.service
+        val snapshot = data.value
+        val expected = snapshot.service
         if (!expected.ready) throw AiFailure(AiIssue.NoKey)
         return withContext(Dispatchers.IO) {
             fun verify() {
                 val actual = store.config()
-                if (expected != actual) {
-                    data.update { it.copy(service = actual, effort = Effort.Quick, checkReply = "") }
+                val preferred = store.preferredEffort()
+                if (expected != actual || snapshot.operation == Operation.Chat && preferred != snapshot.preferred) {
+                    data.update { it.copy(service = actual, preferred = preferred, checkReply = "", allowSearch = false) }
                     throw AiFailure(AiIssue.ServiceChanged)
                 }
             }
@@ -154,17 +171,17 @@ internal class TutorController(
         // Once validation finishes, a local commit must not be stopped halfway.
         data.update { it.copy(operation = Operation.Local) }
         val config = withContext(Dispatchers.IO) { store.replaceCatalog(key, choices) }
-        data.update { it.copy(service = config, effort = Effort.Quick) }
+        data.update { it.copy(service = config) }
     }
 
     fun choose(model: String) = launch(Operation.Local) {
         val config = withContext(Dispatchers.IO) { store.choose(model); store.config() }
-        data.update { it.copy(service = config, checkReply = "", effort = Effort.Quick) }
+        data.update { it.copy(service = config, checkReply = "") }
     }
 
     fun forget() = launch(Operation.Local) {
         withContext(Dispatchers.IO) { store.clear() }
-        data.update { it.copy(service = ServiceConfig(), checkReply = "", effort = Effort.Quick) }
+        data.update { it.copy(service = ServiceConfig(), checkReply = "") }
     }
 
     fun checkService() = launch(Operation.Check) {
@@ -178,14 +195,14 @@ internal class TutorController(
         if (data.value.busy) return
         if (!keepDraft) input.value = ""
         data.update { it.copy(error = null, context = context, conversation = null, messages = emptyList(), truncated = false,
-            effort = if (keepDraft) it.effort else Effort.Quick) }
+            allowSearch = false) }
     }
 
     fun openThread(id: String) = launch(Operation.Local) {
         val thread = checkNotNull(journal.conversation(id))
         val messages = journal.messages(id)
         input.value = ""
-        data.update { it.copy(conversation = thread, messages = messages, truncated = false, effort = Effort.Quick,
+        data.update { it.copy(conversation = thread, messages = messages, truncated = false,
             context = ContextSelection(thread.contextLabel, thread.contextText)) }
     }
 
@@ -194,7 +211,7 @@ internal class TutorController(
         if (data.value.conversation?.id == id) {
             input.value = ""
             data.update { it.copy(conversation = null, messages = emptyList(), context = ContextSelection(), truncated = false,
-                effort = Effort.Quick) }
+                allowSearch = false) }
         }
     }
 
@@ -208,13 +225,15 @@ internal class TutorController(
         val key = secret()
         if (question.contains(key) || looksLikeKey(question) || current.context.content.contains(key) ||
             looksLikeKey(current.context.content)) throw AiFailure(AiIssue.Sensitive)
-        val prompt = chatPrompt(current.context, current.messages, question, chinese, detailed)
+        val prompt = chatPrompt(current.context, current.messages, question, chinese, detailed, current.activeSearch)
+        if (prompt.messages.any { it.text.contains(key) || looksLikeKey(it.text) }) throw AiFailure(AiIssue.Sensitive)
         val time = System.currentTimeMillis()
         val thread = current.conversation?.copy(updated = time) ?: Conversation(
             UUID.randomUUID().toString(), question.lineSequence().first().take(64),
             current.context.label, current.context.content, time,
         )
-        val row = Exchange(UUID.randomUUID().toString(), thread.id, question, "", model.id, false, effort.name)
+        val row = Exchange(UUID.randomUUID().toString(), thread.id, question, "", model.id, false, effort.name,
+            webHistory = if (current.activeSearch) WebEvidence(SearchOutcome.Interrupted).encodeHistory() else null)
         db.withTransaction {
             // An old retry button must not resurrect a conversation deleted in another window.
             if (current.conversation != null &&
@@ -232,9 +251,10 @@ internal class TutorController(
             streamingId = row.id) }
         val partial = StringBuffer()
         val usage = AtomicReference<TokenUsage?>()
-        fun recorded(answer: String, complete: Boolean): Exchange {
+        fun recorded(answer: String, complete: Boolean, evidence: WebEvidence? = null): Exchange {
             val counts = usage.get()
-            return row.copy(answer = answer, complete = complete, completionTokens = counts?.completion,
+            return row.copy(answer = answer, complete = complete, webHistory = evidence?.encodeHistory() ?: row.webHistory,
+                completionTokens = counts?.completion,
                 reasoningTokens = counts?.reasoning, safetyTokens = counts?.safety)
         }
         var lastUpdate = 0L
@@ -242,10 +262,15 @@ internal class TutorController(
             // A heartbeat keeps the socket alive without necessarily producing a reply.
             val response = withTimeoutOrNull(effort.timeoutSeconds * 1000) {
                 val request = currentCoroutineContext()
-                client.chat(key, model, prompt, effort, onThinking = {
+                fun thinking() {
                     request.ensureActive()
                     data.update { if (it.streamingId == row.id && partial.isEmpty()) it.copy(thinking = true) else it }
-                }, onUsage = { usage.set(it) }) { part ->
+                }
+                fun searching(value: Boolean) {
+                    request.ensureActive()
+                    data.update { if (it.streamingId == row.id) it.copy(searching = value) else it }
+                }
+                fun append(part: String) {
                     request.ensureActive()
                     partial.append(part)
                     val now = System.nanoTime()
@@ -259,9 +284,14 @@ internal class TutorController(
                         }
                     }
                 }
+                if (current.activeSearch) {
+                    client.search(key, model, prompt, effort, ::thinking, usage::set, ::searching, ::append)
+                } else {
+                    client.chat(key, model, prompt, effort, ::thinking, usage::set, ::append) to null
+                }
             } ?: throw AiFailure(AiIssue.Timeout)
             currentCoroutineContext().ensureActive()
-            val answer = recorded(response, true)
+            val answer = recorded(response.first, true, response.second)
             journal.saveExchange(answer)
             data.update { it.copy(messages = current.messages + answer) }
         } catch (failure: Exception) {

@@ -1,0 +1,21 @@
+<resources>
+    <string name="web_once">本次允许搜索</string>
+    <string name="web_explain">DeepSeek 可能根据问题、参考内容和近期对话生成搜索词，增加用量。仅限本次，追问不会自动重查。</string>
+    <string name="web_model_only">联网搜索仅支持 deepseek-flash。</string>
+    <string name="web_flag">允许搜索</string>
+    <string name="web_progress">正在搜索…</string>
+    <string name="web_unused">本次未搜索</string>
+    <string name="web_none">已检索，未找到可引用的来源。</string>
+    <string name="web_failed">检索失败，回答没有可核对的来源。</string>
+    <string name="web_interrupted">本次联网问答未完成，未保留引用。</string>
+    <string name="web_sources">查看来源（%1$d）</string>
+    <string name="web_source_list">引用来源</string>
+    <string name="web_ref">来源 %1$d</string>
+    <string name="web_quote">对应的回答片段</string>
+    <string name="web_note">请对照原文核实这段回答。引用不代表内容已经证实。</string>
+    <string name="web_open">打开原文</string>
+    <string name="web_open_error">无法打开此链接，请检查浏览器。</string>
+    <string name="web_retry_off">本次重试不开启搜索。</string>
+    <string name="web_retry_on">本次重试允许搜索。</string>
+    <string name="effort_fallback">已记住「%1$s」。当前模型不支持，暂用快速。</string>
+</resources>

@@ -18,6 +18,9 @@ import io.github.oungy.wordnest.data.local.study.StudyDatabase
 import io.github.oungy.wordnest.data.local.study.seedFixtures
 import io.github.oungy.wordnest.data.remote.deepseek.TutorService
 import io.github.oungy.wordnest.data.security.ApiKeyStore
+import io.github.oungy.wordnest.domain.chat.Citation
+import io.github.oungy.wordnest.domain.chat.SearchOutcome
+import io.github.oungy.wordnest.domain.chat.WebEvidence
 import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.domain.chat.ModelInfo
 import io.github.oungy.wordnest.domain.chat.Prompt
@@ -41,6 +44,28 @@ class TutorJourneyTest {
         val requests = mutableListOf<String>()
         override suspend fun models(key: String) = listOf("ui-fixture")
         val efforts = mutableListOf<Effort>()
+        val searched = mutableListOf<Effort>()
+        val finishSearch = kotlinx.coroutines.CompletableDeferred<Unit>()
+        override suspend fun search(
+            key: String, model: ModelInfo, prompt: Prompt, effort: Effort, onThinking: () -> Unit,
+            onUsage: (TokenUsage) -> Unit, onSearching: (Boolean) -> Unit, onPart: (String) -> Unit,
+        ): Pair<String, WebEvidence> {
+            check(model.id == "deepseek-flash")
+            searched.add(effort)
+            onSearching(true)
+            finishSearch.await()
+            onSearching(false)
+            val first = "quiet 是形容词，常用来形容环境安静。"
+            val second = "quite 是副词，可以表示程度。"
+            val text = first + "\n\n" + second
+            onPart(text)
+            return text to WebEvidence(SearchOutcome.Cited, listOf(
+                Citation("https://english.example.org/quiet", "Quiet · 形容词的用法", "2026-06-12", 0, first.length),
+                Citation("https://dictionary.example.com/quite", "Quite · 程度副词", null,
+                    first.length + 2, text.length),
+            ))
+        }
+
         override suspend fun chat(
             key: String, model: ModelInfo, prompt: Prompt, effort: Effort,
             onThinking: () -> Unit, onUsage: (TokenUsage) -> Unit, onPart: (String) -> Unit,
@@ -105,6 +130,7 @@ class TutorJourneyTest {
         val db = StudyDatabase.open(context, name)
         val keys = ApiKeyStore(context, "wordnest.test.ui")
         val service = LocalReplies()
+        keys.preferEffort(Effort.Quick)
         try {
             if (models.isNotEmpty()) keys.replace(UUID.randomUUID().toString(), models) else keys.clear()
             if (refreshed != null) keys.replaceCatalog(UUID.randomUUID().toString(), refreshed)
@@ -126,6 +152,7 @@ class TutorJourneyTest {
             }
         } finally {
             keys.clear()
+            keys.preferEffort(Effort.Quick)
             if (db.isOpen) db.close()
             context.deleteDatabase(name)
         }
@@ -167,6 +194,101 @@ class TutorJourneyTest {
             assertTrue(service.efforts.isEmpty())
         }
 
+    // Optional pixel-level check on the standard-size emulator, using text layout data
+    // from accessibility rather than coordinates tied to one screenshot.
+    private fun tapInlineReference(marker: String) {
+        automation.waitForIdle(350, 4_000)
+        val node = nodes().first { it.text?.contains(marker) == true }
+        val digit = node.text.toString().indexOf(marker) + 1
+        val key = AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_KEY
+        check(node.refreshWithExtraData(key, Bundle().apply {
+            putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_START_INDEX, digit)
+            putInt(AccessibilityNodeInfo.EXTRA_DATA_TEXT_CHARACTER_LOCATION_ARG_LENGTH, 1)
+        })) { "No character location" }
+        @Suppress("DEPRECATION")
+        val box = checkNotNull(node.extras.getParcelableArray(key)?.firstOrNull() as? android.graphics.RectF)
+        val time = SystemClock.uptimeMillis()
+        for (action in listOf(android.view.MotionEvent.ACTION_DOWN, android.view.MotionEvent.ACTION_UP)) {
+            val event = android.view.MotionEvent.obtain(time, SystemClock.uptimeMillis(), action,
+                box.centerX(), box.centerY(), 0)
+            event.source = android.view.InputDevice.SOURCE_TOUCHSCREEN
+            check(automation.injectInputEvent(event, true))
+            event.recycle()
+        }
+    }
+
+    @Test fun searchEvidenceInLightMode() = webJourney(false)
+    @Test fun searchEvidenceInDarkMode() = webJourney(true)
+
+    private fun webJourney(night: Boolean) = withTutor(listOf("deepseek-flash"), dark = night) { keys, service ->
+        val mode = if (night) "dark" else "light"
+        clickText("问答")
+        clickText("quiet 和 quite")
+        clickText("Flash")
+        clickText("深入")
+        clickText("Flash")
+        find("本次允许搜索")
+        captureFixture("permission-$mode")
+        clickText("本次允许搜索")
+        waitUntil("Permission appears on header") { button("允许搜索") != null }
+        captureFixture("ready-$mode")
+        clickText("发送")
+        find("正在搜索")
+        captureFixture("search-$mode")
+        service.finishSearch.complete(Unit)
+        find("查看来源（2）")
+        find("[1]")
+        find("[2]")
+        captureFixture("answer-$mode")
+        assertEquals(Effort.High, keys.preferredEffort())
+        assertTrue(button("允许搜索") == null)
+        if (InstrumentationRegistry.getArguments().getString("wordnestLinks") == "yes") {
+            tapInlineReference("[2]")
+            find("dictionary.example.com")
+            assertTrue(nodes().none { it.text?.contains("english.example.org") == true })
+            captureFixture("inline-$mode")
+            back()
+            // Touch mode has no keyboard highlight. Check the original target is usable.
+            waitUntil("Touch dismissal restores the chat") { button("查看来源（2）")?.isEnabled == true }
+        }
+        clickText("查看来源（2）")
+        find("english.example.org")
+        find("2026-06-12")
+        captureFixture("source-$mode")
+        find("dictionary.example.com")
+        find("打开原文")
+        instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
+        waitUntil("Return to the full-size source button") { button("查看来源（2）")?.isFocused == true }
+        clickText("会话历史")
+        clickText("quiet 和 quite")
+        clickText("查看来源（2）")
+        find("english.example.org")
+        back()
+        clickText("新会话")
+        find("深入")
+        assertTrue(button("允许搜索") == null)
+        assertEquals(listOf(Effort.High), service.searched)
+        assertTrue(service.efforts.isEmpty())
+    }
+
+    @Test fun stoppingSearchDoesNotEnableItForRetry() = withTutor(listOf("deepseek-flash")) { _, service ->
+        clickText("问答")
+        clickText("quiet 和 quite")
+        clickText("Flash")
+        clickText("本次允许搜索")
+        clickText("发送")
+        find("正在搜索")
+        clickText("停止")
+        find("本次联网问答未完成")
+        clickText("重试")
+        find("本次重试不开启搜索")
+        clickText("确认发送")
+        find("正在思考")
+        clickText("停止")
+        assertEquals(listOf(Effort.Quick), service.searched)
+        assertEquals(listOf(Effort.Quick), service.efforts)
+    }
+
     @Test fun thinkingStopsAndRetryNeedsConsentAtTheCurrentEffort() =
         withTutor(listOf("deepseek-flash", "deepseek-v4-pro"), dark = true) { _, service ->
             clickText("问答")
@@ -183,19 +305,19 @@ class TutorJourneyTest {
             captureFixture("thinking")
             clickText("停止")
             find("未完成的回复")
-            find("快速")
+            find("深入")
             clickText("重试")
             find("确认发送")
             captureFixture("retry")
             back()
             waitUntil("Cancel should return to retry") { button("重试")?.isFocused == true }
             clickText("重试")
-            find("deepseek-flash · 快速")
+            find("deepseek-flash · 深入")
             assertEquals(listOf(Effort.High), service.efforts)
             clickText("确认发送")
             find("quiet 表示安静")
-            find("deepseek-flash · 快速")
-            assertEquals(listOf(Effort.High, Effort.Quick), service.efforts)
+            find("deepseek-flash · 深入")
+            assertEquals(listOf(Effort.High, Effort.High), service.efforts)
         }
 
     @Test fun selectContextStopRetryReopenHistoryGenerateAndReadSavedArticle() =

@@ -214,4 +214,49 @@ class DeepSeekClientTest {
         assertTrue(request.isCancelled)
         assertTrue(events.isEmpty())
     }
+
+    @Test fun searchByteLimitIncludesCommentsAndDoesNotRetry() = runBlocking {
+        var calls = 0
+        val client = DeepSeekClient { url ->
+            calls++
+            Connection(url, 200) { (":" + "a".repeat(999) + "\n").repeat(8000).byteInputStream() }
+        }
+        val error = runCatching {
+            client.search(key, ModelInfo("deepseek-flash"), prompt, Effort.Quick, {}, {}, {}, {})
+        }.exceptionOrNull() as AiFailure
+        assertEquals(AiIssue.Length, error.issue)
+        assertEquals(1, calls)
+    }
+
+    @Test fun cancellingSearchClosesTheOnlyConnectionAndNeverExposesAToolCall() = runBlocking {
+        val searching = CompletableDeferred<Unit>()
+        val connection = CompletableDeferred<Connection>()
+        val event = """{"type":"call_started","step":0,"call":{"id":"s0","type":"deepseek_web_search","index":0}}"""
+        val data = """data: {"choices":[{"delta":{},"server_tool_event":$event}]}""" + "\n\n"
+        var calls = 0
+        val client = DeepSeekClient { url ->
+            calls++
+            lateinit var call: Connection
+            call = Connection(url, 200) {
+                connection.complete(call)
+                object : FilterInputStream(data.byteInputStream()) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        val n = super.read(b, off, len)
+                        if (n == -1) check(call.closed.await(3, TimeUnit.SECONDS))
+                        return n
+                    }
+                }
+            }
+            call
+        }
+        val request = launch {
+            client.search(key, ModelInfo("deepseek-flash"), prompt, Effort.Quick,
+                { fail() }, {}, { if (it) searching.complete(Unit) }, { fail() })
+        }
+        withTimeout(3000) { searching.await() }
+        request.cancelAndJoin()
+        assertTrue(connection.await().closed.await(2, TimeUnit.SECONDS))
+        assertTrue(request.isCancelled)
+        assertEquals(1, calls)
+    }
 }

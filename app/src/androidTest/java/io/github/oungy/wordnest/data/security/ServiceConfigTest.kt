@@ -24,9 +24,46 @@ class ServiceConfigTest {
     @After fun close() {
         store.clear()
         context.deleteSharedPreferences(alias)
+        context.deleteSharedPreferences("$alias.preferences")
     }
 
     private fun reopen() = ApiKeyStore(context, alias).config()
+
+    @Test fun preferredEffortIsIndependentOfAccountSelectionAndRemovingTheKey() {
+        val credentials = store.replace(fakeKey, listOf(flash, "fixture-unknown"))
+        val another = ApiKeyStore(context, alias)
+        assertEquals(Effort.Quick, another.preferredEffort())
+        store.preferEffort(Effort.High)
+        assertEquals(credentials, another.config())
+        assertEquals(Effort.High, another.preferredEffort())
+        store.choose("fixture-unknown")
+        assertEquals(setOf(Effort.Quick), another.config().supported)
+        assertEquals(Effort.High, another.preferredEffort())
+        store.clear()
+        assertFalse(another.config().hasKey)
+        assertEquals(Effort.High, ApiKeyStore(context, alias).preferredEffort())
+        assertEquals(mapOf("effort" to "High"),
+            context.getSharedPreferences("$alias.preferences", Context.MODE_PRIVATE).all)
+        val isolated = "$alias.other"
+        try {
+            assertEquals(Effort.Quick, ApiKeyStore(context, isolated).preferredEffort())
+        } finally {
+            context.deleteSharedPreferences(isolated)
+            context.deleteSharedPreferences("$isolated.preferences")
+        }
+        another.preferEffort(Effort.Quick)
+        assertEquals(Effort.Quick, store.preferredEffort())
+    }
+
+    @Test fun unreadableOrFuturePreferenceDefaultsToQuick() {
+        val options = context.getSharedPreferences("$alias.preferences", Context.MODE_PRIVATE)
+        options.edit().putString("effort", "Unrecognized").apply()
+        assertEquals(Effort.Quick, store.preferredEffort())
+        options.edit().putInt("effort", 2).apply()
+        assertEquals(Effort.Quick, store.preferredEffort())
+        store.preferEffort(Effort.Max)
+        assertEquals(Effort.Max, store.preferredEffort())
+    }
 
     @Test fun oldIdOnlyCacheKeepsTheSelectedModelAndDoesNotElevateUnknownModels() {
         assertEquals(ServiceConfig(), store.config())

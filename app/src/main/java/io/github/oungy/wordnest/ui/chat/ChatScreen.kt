@@ -55,6 +55,9 @@ internal fun ChatScreen(
     val list = rememberLazyListState()
     var displayedMessage by rememberSaveable { mutableStateOf<String?>(null) }
     ChatKeyboardWindow()
+    DisposableEffect(tutor) {
+        onDispose { tutor.allowSearch(false) }
+    }
     RestoreSheetFocus(picking || contextOpen, picker)
     RestoreSheetFocus(history, historyFocus)
     if (history) {
@@ -169,7 +172,7 @@ private fun MessagePair(
             }
             if (streaming) Draft(tutor)
             else {
-                if (message.answer.isNotEmpty()) SelectionContainer { Text(message.answer) }
+                AnswerWithSources(message)
                 if (message.reasoningTokens != null && message.completionTokens != null && message.reasoningTokens > 0) {
                     Caption(stringResource(R.string.chat_usage, message.completionTokens, message.reasoningTokens))
                 }
@@ -184,6 +187,7 @@ private fun Draft(tutor: TutorController) {
     val draft by tutor.draft.collectAsStateWithLifecycle()
     val state by tutor.state.collectAsStateWithLifecycle()
     val phase = when {
+        state.searching -> R.string.web_progress
         draft.isNotEmpty() -> R.string.chat_writing
         state.thinking -> R.string.chat_reasoning
         else -> R.string.ai_thinking
@@ -210,6 +214,9 @@ private fun Retry(message: Exchange, tutor: TutorController, chinese: Boolean, d
             Text(state.service.model + " · " + state.effort.label())
             Caption(stringResource(if (chinese) R.string.language_chinese else R.string.language_english) +
                 " · " + stringResource(if (detailed) R.string.answer_detail else R.string.chat_brief))
+            if (state.supportsSearch) {
+                Caption(stringResource(if (state.allowSearch) R.string.web_retry_on else R.string.web_retry_off))
+            }
             Caption(stringResource(R.string.chat_retry_note))
             if (state.effort == Effort.Max) Caption(stringResource(R.string.chat_retry_max))
             StudyButton(stringResource(R.string.chat_confirm_send), {

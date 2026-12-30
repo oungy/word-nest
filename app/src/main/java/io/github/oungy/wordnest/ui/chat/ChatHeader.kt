@@ -161,10 +161,18 @@ internal fun ChatHeader(
                     back != null -> MaterialTheme.typography.headlineSmall
                     else -> MaterialTheme.typography.displaySmall
                 })
-            ModelSummary(
-                modelLabel(config, compact), if (config.ready) state.activeEffort ?: state.effort else null,
-                canChoose, state.busy, compact,
-            )
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically) {
+                ModelSummary(
+                    modelLabel(config, compact), if (config.ready) state.activeEffort ?: state.effort else null,
+                    canChoose, state.busy, compact,
+                )
+                if (state.allowSearch || state.activeSearch) {
+                    Text(stringResource(R.string.web_flag), style = MaterialTheme.typography.labelMedium,
+                        color = colors.primary, modifier = Modifier.background(colors.primaryContainer, CircleShape)
+                            .padding(horizontal = 8.dp, vertical = 3.dp))
+                }
+            }
         }
         if (back == null || !compact) SymbolButton(Glyph.Add, stringResource(R.string.ai_new),
             { closeInput(); tutor.newConversation() }, enabled = !state.busy)
@@ -179,7 +187,7 @@ internal fun ChatHeader(
             returnToModel = true
         }
         if (config.ready) {
-            EffortSheet(config, state.effort, state.busy, tutor::selectEffort, tutor::choose, dismiss)
+            EffortSheet(state, tutor::allowSearch, tutor::selectEffort, tutor::choose, dismiss)
         } else {
             ModelSheet(config, state.busy, tutor::choose, dismiss)
         }

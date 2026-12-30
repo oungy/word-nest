@@ -4,6 +4,10 @@ import android.content.Context
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oungy.wordnest.domain.Rating
+import io.github.oungy.wordnest.domain.chat.Citation
+import io.github.oungy.wordnest.domain.chat.SearchOutcome
+import io.github.oungy.wordnest.domain.chat.WEB_MODEL
+import io.github.oungy.wordnest.domain.chat.WebEvidence
 import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.json.JSONObject
@@ -147,6 +151,38 @@ class LibraryMigrationTest {
             assertEquals(101L, database.studyDao().reviewState("w1")!!.dueDay)
         } finally {
             database.close()
+        }
+    }
+
+    @Test fun versionEightKeepsUsageAndNewSourcesReopenAndDeleteWithTheirConversation() = runBlocking {
+        createLegacyDatabase(8)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("INSERT INTO conversations VALUES ('t','A word','one','one',1)")
+            it.execSQL("INSERT INTO exchanges VALUES ('e','t','Why?','Example.','deepseek-flash',1,'High',80,36,1)")
+        }
+        val old = Exchange("e", "t", "Why?", "Example.", WEB_MODEL, true, "High", 80, 36, 1)
+        val cited = WebEvidence(SearchOutcome.Cited,
+            listOf(Citation("https://example.org/word", "Word", "2026-11-25", 2, 4)))
+        val answer = old.copy(id = "e2", answer = "词✨例句", webHistory = cited.encodeHistory())
+        val database = StudyDatabase.open(context, name)
+        try {
+            val migrated = database.journal().messages("t").single()
+            assertEquals(old, migrated)
+            assertEquals(null, migrated.webEvidence())
+            database.journal().saveExchange(answer)
+        } finally {
+            database.close()
+        }
+        val reopened = StudyDatabase.open(context, name)
+        try {
+            val journal = reopened.journal()
+            val rows = journal.messages("t")
+            assertEquals(listOf(old, answer), rows)
+            assertEquals(cited, rows.last().webEvidence())
+            journal.deleteConversation("t")
+            assertTrue(journal.messages("t").isEmpty())
+        } finally {
+            reopened.close()
         }
     }
 

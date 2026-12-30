@@ -10,6 +10,7 @@ import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.domain.chat.ModelInfo
 import io.github.oungy.wordnest.domain.chat.Prompt
 import io.github.oungy.wordnest.domain.chat.TokenUsage
+import io.github.oungy.wordnest.domain.chat.WEB_MODEL
 import java.io.BufferedReader
 import java.io.StringReader
 
@@ -34,7 +35,7 @@ internal fun JsonObject.text(key: String): String? = get(key)?.takeIf {
 // raise the app's budget. Older lists contain just IDs.
 private val modelId = Regex("[a-zA-Z0-9._-]{1,100}")
 
-private fun JsonObject.count(key: String): Int? = get(key)?.takeIf {
+internal fun JsonObject.count(key: String): Int? = get(key)?.takeIf {
     it.isJsonPrimitive && it.asJsonPrimitive.isNumber
 }?.asString?.toIntOrNull()?.takeIf { it >= 0 }
 
@@ -76,7 +77,14 @@ internal fun requestBody(model: ModelInfo, prompt: Prompt, reading: Boolean) =
 internal fun requestBody(model: ModelInfo, prompt: Prompt, effort: Effort) =
     payload(model, prompt, false, effort)
 
-private fun payload(model: ModelInfo, prompt: Prompt, reading: Boolean, effort: Effort) = JsonObject().apply {
+internal fun searchBody(model: ModelInfo, prompt: Prompt, effort: Effort): String {
+    if (model.id != WEB_MODEL) throw AiFailure(AiIssue.Request)
+    return payload(model, prompt, false, effort, web = true)
+}
+
+private fun payload(
+    model: ModelInfo, prompt: Prompt, reading: Boolean, effort: Effort, web: Boolean = false,
+) = JsonObject().apply {
     if (effort !in model.supported || effort !in Effort.available(model.id)) throw AiFailure(AiIssue.Request)
     val ceiling = if (reading) 1800 else effort.budget
     val budget = minOf(ceiling, model.maxOutputTokens ?: ceiling)
@@ -87,6 +95,9 @@ private fun payload(model: ModelInfo, prompt: Prompt, reading: Boolean, effort: 
     add("thinking", JsonObject().apply { addProperty("type", if (effort == Effort.Quick) "disabled" else "enabled") })
     effort.wire?.let { addProperty("reasoning_effort", it) }
     if (reading) add("response_format", JsonObject().apply { addProperty("type", "json_object") })
+    if (web) add("tools", JsonArray().apply {
+        add(JsonObject().apply { addProperty("type", WEB_TOOL) })
+    })
     add("messages", JsonArray().apply {
         for (message in prompt.messages) add(JsonObject().apply {
             addProperty("role", message.role)
@@ -118,7 +129,13 @@ internal fun consumeStream(
     onThinking: () -> Unit,
     onUsage: (TokenUsage) -> Unit,
     emit: (String) -> Unit,
+): String = readEvents(reader, onThinking, onUsage, null, emit)
+
+internal fun readEvents(
+    reader: BufferedReader, onThinking: () -> Unit, onUsage: (TokenUsage) -> Unit,
+    web: WebSearch?, emit: (String) -> Unit,
 ): String {
+    val eventLimit = if (web != null) 1_048_576 else 131_072
     var thinking = false
     val content = StringBuilder()
     val event = StringBuilder()
@@ -129,7 +146,7 @@ internal fun consumeStream(
             if (line.startsWith("data:")) {
                 if (event.isNotEmpty()) event.append('\n')
                 event.append(line.substring(5).trimStart())
-                if (event.length > 131_072) throw AiFailure(AiIssue.Invalid)
+                if (event.length > eventLimit) throw AiFailure(AiIssue.Length)
             }
             continue
         }
@@ -145,13 +162,15 @@ internal fun consumeStream(
             return content.toString()
         }
         val obj = strictObject(raw)
-        if (obj.has("error")) throw AiFailure(AiIssue.Request)
         // Usage can arrive with the final delta or separately with empty choices.
         obj.usage()?.let(onUsage)
+        if (obj["error"]?.isJsonNull == false) throw AiFailure(if (web == null) AiIssue.Request else AiIssue.Interrupted)
+        web?.observeUsage(obj)
         val choices = obj["choices"]?.takeIf { it.isJsonArray }?.asJsonArray ?: throw AiFailure(AiIssue.Invalid)
         if (choices.size() == 0) continue
         if (stopped || !choices[0].isJsonObject) throw AiFailure(AiIssue.Invalid)
         val choice = choices[0].asJsonObject
+        web?.observeEvent(choice)
         val delta = choice["delta"]?.takeIf { it.isJsonObject }?.asJsonObject
         // A delta can contain both fields. Report a phase transition, never the
         // reasoning text. A late fragment must not undo the answering state.
@@ -169,7 +188,10 @@ internal fun consumeStream(
         }
         when (finish) {
             null -> Unit
-            "stop" -> stopped = true
+            "stop" -> {
+                web?.finish(delta, content.toString())
+                stopped = true
+            }
             "length" -> throw AiFailure(AiIssue.Length)
             "insufficient_system_resource" -> throw AiFailure(AiIssue.Busy)
             else -> throw AiFailure(AiIssue.Interrupted)
