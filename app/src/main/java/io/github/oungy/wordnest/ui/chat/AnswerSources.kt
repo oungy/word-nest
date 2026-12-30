@@ -3,7 +3,6 @@ package io.github.oungy.wordnest.ui.chat
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
-import android.net.Uri
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.HorizontalDivider
@@ -25,6 +24,7 @@ import androidx.compose.ui.text.TextLinkStyles
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
+import androidx.core.net.toUri
 import io.github.oungy.wordnest.R
 import io.github.oungy.wordnest.data.local.study.Exchange
 import io.github.oungy.wordnest.data.local.study.webEvidence
@@ -121,7 +121,7 @@ private fun SourceDetails(number: Int, citations: List<Citation>, answer: String
 
 internal fun openSource(context: Context, url: String): Boolean {
     if (!publicWebUrl(url)) return false
-    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+    val intent = Intent(Intent.ACTION_VIEW, url.toUri()).apply {
         addCategory(Intent.CATEGORY_BROWSABLE)
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
