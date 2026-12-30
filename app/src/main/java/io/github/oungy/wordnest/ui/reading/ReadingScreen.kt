@@ -192,7 +192,7 @@ private fun Generator(
             Caption(stringResource(R.string.reading_wait))
             StudyButton(stringResource(R.string.stop), study.tutor::cancel, Modifier.fillMaxWidth(), primary = false)
         } else if (!state.service.ready) {
-            Caption(stringResource(R.string.ai_no_key))
+            Caption(stringResource(if (state.service.hasKey) R.string.chat_select_model else R.string.ai_no_key))
             StudyButton(stringResource(R.string.service_config), setup, Modifier.fillMaxWidth(), icon = Glyph.Settings)
         } else {
             Caption(state.service.model + "  ·  " + stringResource(R.string.reading_request))

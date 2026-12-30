@@ -18,7 +18,10 @@ import io.github.oungy.wordnest.data.local.study.StudyDatabase
 import io.github.oungy.wordnest.data.local.study.seedFixtures
 import io.github.oungy.wordnest.data.remote.deepseek.TutorService
 import io.github.oungy.wordnest.data.security.ApiKeyStore
+import io.github.oungy.wordnest.domain.chat.Effort
+import io.github.oungy.wordnest.domain.chat.ModelInfo
 import io.github.oungy.wordnest.domain.chat.Prompt
+import io.github.oungy.wordnest.domain.chat.TokenUsage
 import io.github.oungy.wordnest.ui.learning.StudyViewModel
 import io.github.oungy.wordnest.ui.theme.WordNestTheme
 import java.util.UUID
@@ -37,6 +40,21 @@ class TutorJourneyTest {
         var longReply = false
         val requests = mutableListOf<String>()
         override suspend fun models(key: String) = listOf("ui-fixture")
+        val efforts = mutableListOf<Effort>()
+        override suspend fun chat(
+            key: String, model: ModelInfo, prompt: Prompt, effort: Effort,
+            onThinking: () -> Unit, onUsage: (TokenUsage) -> Unit, onPart: (String) -> Unit,
+        ): String {
+            if (model.id != "deepseek-flash") return complete(key, model.id, prompt, false, onPart)
+            check(prompt.messages.any { "quiet" in it.text })
+            efforts.add(effort)
+            if (efforts.size == 1) {
+                onThinking()
+                awaitCancellation()
+            }
+            return "quiet 表示安静，quite 表示相当。".also(onPart)
+        }
+
         override suspend fun complete(
             key: String, model: String, prompt: Prompt, reading: Boolean, onPart: (String) -> Unit,
         ): String {
@@ -78,7 +96,8 @@ class TutorJourneyTest {
     }
 
     private fun withTutor(
-        models: List<String> = listOf("ui-fixture"), action: (ApiKeyStore, LocalReplies) -> Unit,
+        models: List<String> = listOf("ui-fixture"), dark: Boolean = false,
+        refreshed: List<ModelInfo>? = null, action: (ApiKeyStore, LocalReplies) -> Unit,
     ) {
         val context = instrumentation.targetContext
         val name = "tutor-ui-test.db"
@@ -88,6 +107,7 @@ class TutorJourneyTest {
         val service = LocalReplies()
         try {
             if (models.isNotEmpty()) keys.replace(UUID.randomUUID().toString(), models) else keys.clear()
+            if (refreshed != null) keys.replaceCatalog(UUID.randomUUID().toString(), refreshed)
             runBlocking { db.seedFixtures() }
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 scenario.onActivity { activity ->
@@ -99,7 +119,7 @@ class TutorJourneyTest {
                     study.refresh()
                     val prefs = PreferencesStore(activity)
                     activity.setContent {
-                        WordNestTheme { WordNestApp(AppearancePreferences(language = "zh-CN"), prefs, study) }
+                        WordNestTheme(darkTheme = dark) { WordNestApp(AppearancePreferences(language = "zh-CN"), prefs, study) }
                     }
                 }
                 action(keys, service)
@@ -110,6 +130,73 @@ class TutorJourneyTest {
             context.deleteDatabase(name)
         }
     }
+
+    // Opt-in screenshots of synthetic conversations only, inside the debug app's cache.
+    private fun captureFixture(name: String) {
+        if (InstrumentationRegistry.getArguments().getString("wordnestProof") != "yes") return
+        automation.waitForIdle(450, 4_000)
+        val image = automation.takeScreenshot()
+        java.io.File(instrumentation.targetContext.cacheDir, "proof-$name.png").outputStream().use {
+            check(image.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it))
+        }
+        image.recycle()
+    }
+
+    @Test fun aRetiredModelRequiresAChoiceAndUnsupportedEffortsRemainDisabled() =
+        withTutor(listOf("retired"), refreshed = listOf(
+            ModelInfo("deepseek-flash", setOf(Effort.Quick, Effort.High)),
+        )) { keys, service ->
+            clickText("问答")
+            clickText("quiet 和 quite")
+            find("原模型已不可用")
+            assertTrue(button("发送")?.isEnabled == false)
+            clickText("选择模型")
+            clickText("deepseek-flash")
+            find("Flash")
+            assertEquals("deepseek-flash", keys.config().model)
+            clickText("Flash")
+            find("当前模型暂不可用此档位")
+            find("最高")
+            assertTrue(button("最高")?.isEnabled == false)
+            captureFixture("limited")
+            clickText("深入")
+            waitUntil("The selected effort and unsent question are retained") {
+                button("深入")?.isEnabled == true &&
+                    nodes().any { it.isEditable && it.text?.contains("quiet") == true }
+            }
+            assertTrue(service.efforts.isEmpty())
+        }
+
+    @Test fun thinkingStopsAndRetryNeedsConsentAtTheCurrentEffort() =
+        withTutor(listOf("deepseek-flash", "deepseek-v4-pro"), dark = true) { _, service ->
+            clickText("问答")
+            clickText("quiet 和 quite")
+            clickText("Flash")
+            find("思考与模型")
+            captureFixture("effort")
+            find("最高")
+            clickText("深入")
+            waitUntil("Return to the effort selector") { button("深入")?.isFocused == true }
+            clickText("发送")
+            find("正在思考")
+            assertTrue(button("深入")?.isEnabled == false)
+            captureFixture("thinking")
+            clickText("停止")
+            find("未完成的回复")
+            find("快速")
+            clickText("重试")
+            find("确认发送")
+            captureFixture("retry")
+            back()
+            waitUntil("Cancel should return to retry") { button("重试")?.isFocused == true }
+            clickText("重试")
+            find("deepseek-flash · 快速")
+            assertEquals(listOf(Effort.High), service.efforts)
+            clickText("确认发送")
+            find("quiet 表示安静")
+            find("deepseek-flash · 快速")
+            assertEquals(listOf(Effort.High, Effort.Quick), service.efforts)
+        }
 
     @Test fun selectContextStopRetryReopenHistoryGenerateAndReadSavedArticle() =
         withTutor(listOf("ui-fixture", "deepseek-v4-pro")) { _, service ->
@@ -130,6 +217,9 @@ class TutorJourneyTest {
             find("V4 Pro")
             find("ui-fixture")
             clickText("重试")
+            find("重新提问")
+            assertEquals(1, service.chats)
+            clickText("确认发送")
             find("Please keep the aisle clear.")
             clickText("会话历史")
             clickText("这个词怎么用")
@@ -192,7 +282,8 @@ class TutorJourneyTest {
                 nodes().any { it.text?.toString() == "AI 讲解可能有误，请核对关键用法。" })
             clickText("quiet 和 quite")
             clickText("Flash")
-            find("模型")
+            find("思考与模型")
+            captureFixture("choices")
             find(longId)
             instrumentation.sendKeyDownUpSync(KeyEvent.KEYCODE_ESCAPE)
             waitUntil("Restore focus to the model selector on Escape") {

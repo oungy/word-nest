@@ -1,0 +1,16 @@
+<resources>
+    <string name="effort_title">Thinking and model</string>
+    <string name="effort_next">Choose how much thought to give your next question. It resets to Quick after sending.</string>
+    <string name="effort_quick">Quick</string>
+    <string name="effort_quick_hint">Common phrases and short examples</string>
+    <string name="effort_low">Light</string>
+    <string name="effort_low_hint">Distinguish similar words</string>
+    <string name="effort_high">Deep</string>
+    <string name="effort_high_hint">Unpack complex sentences or compare translations</string>
+    <string name="effort_max">Max</string>
+    <string name="effort_max_hint">Resolve subtle ambiguities. May take longer and cost more.</string>
+    <string name="effort_quick_only">Only Quick is available for this model.</string>
+    <string name="effort_unavailable">Unavailable for this model</string>
+    <string name="effort_model_note">Switching models affects future chats and generated readings. Thinking resets to Quick.</string>
+    <string name="effort_choose_model">Pick model</string>
+</resources>

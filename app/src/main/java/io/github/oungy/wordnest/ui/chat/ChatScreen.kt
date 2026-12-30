@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.oungy.wordnest.R
 import io.github.oungy.wordnest.data.local.study.Exchange
+import io.github.oungy.wordnest.domain.chat.Effort
 import io.github.oungy.wordnest.domain.chat.wordContext
 import io.github.oungy.wordnest.ui.components.*
 import io.github.oungy.wordnest.ui.learning.StudyViewModel
@@ -49,7 +50,6 @@ internal fun ChatScreen(
         else -> LocalConfiguration.current.locales[0]?.language == "zh"
     }
     val config = state.service
-    val active = state.operation == Operation.Chat
     val context = state.context
     val last = state.messages.lastOrNull()
     val list = rememberLazyListState()
@@ -120,13 +120,13 @@ internal fun ChatScreen(
                     }
                     if (state.truncated) item("truncated") { Caption(stringResource(R.string.ai_truncated)) }
                     items(state.messages, key = { it.id }) { message ->
-                        MessagePair(message, tutor, active && !message.complete && message.id == last?.id) {
-                            if (!state.busy && config.ready) tutor.send(message.question, chinese, options.detailedAnswers)
-                        }
+                        MessagePair(message, tutor, !message.complete && message.id == state.streamingId,
+                            chinese, options.detailedAnswers)
                     }
                     if (issue != null) item("issue") { AiNotice(issue) }
                     if (!config.ready) item("setup") {
-                        Caption(stringResource(R.string.ai_no_key), Modifier.padding(horizontal = 4.dp))
+                        Caption(stringResource(if (config.hasKey) R.string.chat_select_model else R.string.ai_no_key),
+                            Modifier.padding(horizontal = 4.dp))
                     }
                 }
             }
@@ -149,7 +149,9 @@ internal fun ChatScreen(
 }
 
 @Composable
-private fun MessagePair(message: Exchange, tutor: TutorController, streaming: Boolean, retry: () -> Unit) {
+private fun MessagePair(
+    message: Exchange, tutor: TutorController, streaming: Boolean, chinese: Boolean, detailed: Boolean,
+) {
     val colors = MaterialTheme.colorScheme
     Column(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         Surface(Modifier.align(Alignment.End).padding(start = 24.dp).widthIn(max = 420.dp),
@@ -160,18 +162,18 @@ private fun MessagePair(message: Exchange, tutor: TutorController, streaming: Bo
         Column(Modifier.padding(horizontal = 4.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 Mark(Glyph.Ai, 18.dp, colors.primary)
-                Text(message.model, color = colors.primary,
+                val effort = Effort.entries.firstOrNull { it.name == message.effort }
+                val label = if (effort == null) message.model else message.model + " · " + effort.label()
+                Text(label, color = colors.primary,
                     style = MaterialTheme.typography.labelLarge.copy(lineBreak = LineBreak.Heading))
             }
             if (streaming) Draft(tutor)
             else {
                 if (message.answer.isNotEmpty()) SelectionContainer { Text(message.answer) }
-                if (!message.complete) {
-                    Caption(stringResource(R.string.ai_partial))
-                    val state by tutor.state.collectAsStateWithLifecycle()
-                    StudyButton(stringResource(R.string.try_again), retry, primary = false,
-                        enabled = !state.busy && state.service.ready)
+                if (message.reasoningTokens != null && message.completionTokens != null && message.reasoningTokens > 0) {
+                    Caption(stringResource(R.string.chat_usage, message.completionTokens, message.reasoningTokens))
                 }
+                if (!message.complete) Retry(message, tutor, chinese, detailed)
             }
         }
     }
@@ -180,7 +182,42 @@ private fun MessagePair(message: Exchange, tutor: TutorController, streaming: Bo
 @Composable
 private fun Draft(tutor: TutorController) {
     val draft by tutor.draft.collectAsStateWithLifecycle()
-    if (draft.isEmpty()) Caption(stringResource(R.string.ai_thinking)) else Text(draft)
+    val state by tutor.state.collectAsStateWithLifecycle()
+    val phase = when {
+        draft.isNotEmpty() -> R.string.chat_writing
+        state.thinking -> R.string.chat_reasoning
+        else -> R.string.ai_thinking
+    }
+    Caption(stringResource(phase))
+    if (draft.isNotEmpty()) Text(draft)
+}
+
+@Composable
+private fun Retry(message: Exchange, tutor: TutorController, chinese: Boolean, detailed: Boolean) {
+    val state by tutor.state.collectAsStateWithLifecycle()
+    var confirming by remember(message.id) { mutableStateOf(false) }
+    val retryFocus = remember { FocusRequester() }
+    val keyboard = androidx.compose.ui.platform.LocalSoftwareKeyboardController.current
+    RestoreSheetFocus(confirming, retryFocus)
+    Caption(stringResource(R.string.ai_partial))
+    StudyButton(stringResource(R.string.try_again), {
+        keyboard?.hide()
+        confirming = true
+    }, Modifier.focusRequester(retryFocus), primary = false, enabled = !state.busy && state.service.ready)
+    if (confirming) {
+        WordNestSheet(stringResource(R.string.chat_retry_title), LocalGlass.current, { confirming = false }) {
+            Text(message.question, style = MaterialTheme.typography.titleMedium)
+            Text(state.service.model + " · " + state.effort.label())
+            Caption(stringResource(if (chinese) R.string.language_chinese else R.string.language_english) +
+                " · " + stringResource(if (detailed) R.string.answer_detail else R.string.chat_brief))
+            Caption(stringResource(R.string.chat_retry_note))
+            if (state.effort == Effort.Max) Caption(stringResource(R.string.chat_retry_max))
+            StudyButton(stringResource(R.string.chat_confirm_send), {
+                confirming = false
+                tutor.send(message.question, chinese, detailed, retry = true)
+            }, Modifier.fillMaxWidth(), enabled = !state.busy && state.service.ready)
+        }
+    }
 }
 
 @Composable

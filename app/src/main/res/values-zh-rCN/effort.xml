@@ -1,0 +1,16 @@
+<resources>
+    <string name="effort_title">思考与模型</string>
+    <string name="effort_next">思考档位仅用于下一问，发送后恢复快速。</string>
+    <string name="effort_quick">快速</string>
+    <string name="effort_quick_hint">查搭配、看例句</string>
+    <string name="effort_low">轻度</string>
+    <string name="effort_low_hint">辨析近义词</string>
+    <string name="effort_high">深入</string>
+    <string name="effort_high_hint">拆解长难句、比较不同译法</string>
+    <string name="effort_max">最高</string>
+    <string name="effort_max_hint">辨析复杂歧义，可能更耗时、费用更高</string>
+    <string name="effort_quick_only">当前模型仅开放快速回答。</string>
+    <string name="effort_unavailable">当前模型暂不可用此档位</string>
+    <string name="effort_model_note">切换模型会影响后续问答和文章生成，思考档位恢复快速。</string>
+    <string name="effort_choose_model">选择模型</string>
+</resources>

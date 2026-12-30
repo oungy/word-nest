@@ -90,7 +90,7 @@ internal fun WordNestNavHost(
             if (study.transfers.state.value.busy) return
             study.transfers.dismiss()
         }
-        if (settings == SettingsPage.Service) study.tutor.clearError()
+        if (settings == SettingsPage.Service) study.tutor.clearServiceError()
         if (settingsRoot && settings != SettingsPage.Main) {
             settings = SettingsPage.Main
         } else {

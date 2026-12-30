@@ -134,6 +134,22 @@ class LibraryMigrationTest {
         }
     }
 
+    @Test fun versionSevenKeepsOldChatsWithNoInventedModeOrUsage() = runBlocking {
+        createLegacyDatabase(7)
+        context.openOrCreateDatabase(name, Context.MODE_PRIVATE, null).use {
+            it.execSQL("INSERT INTO conversations VALUES ('t','My word','one','one',1)")
+            it.execSQL("INSERT INTO exchanges VALUES ('r','t','Example?','One word.','legacy-model',1)")
+        }
+        val database = StudyDatabase.open(context, name)
+        try {
+            val old = database.journal().messages("t").single()
+            assertEquals(Exchange("r", "t", "Example?", "One word.", "legacy-model", true), old)
+            assertEquals(101L, database.studyDao().reviewState("w1")!!.dueDay)
+        } finally {
+            database.close()
+        }
+    }
+
     private fun createLegacyDatabase(version: Int) {
         val path = "${StudyDatabase::class.java.name}/$version.json"
         val schema = instrumentation.context.assets.open(path).bufferedReader().use {

@@ -41,6 +41,7 @@ open class MainActivity : ComponentActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 study.refresh()
+                study.tutor.refreshService()
                 while (isActive) {
                     delay(15_000)
                     study.refreshIfDateChanged()

@@ -39,10 +39,16 @@ internal fun AiNotice(issue: AiIssue?) {
         AiIssue.Busy -> R.string.ai_busy
         AiIssue.Request -> R.string.ai_request
         AiIssue.Invalid -> R.string.ai_invalid
-        AiIssue.Interrupted -> R.string.ai_stop
+        AiIssue.Interrupted -> R.string.chat_disconnected
+        AiIssue.Cancelled -> R.string.chat_cancelled
+        AiIssue.Filtered -> R.string.chat_filtered
+        AiIssue.Forbidden -> R.string.chat_forbidden
+        AiIssue.ServiceChanged -> R.string.chat_service_changed
+        AiIssue.ThreadChanged -> R.string.chat_thread_changed
+        AiIssue.Length -> R.string.chat_length
         AiIssue.Storage -> R.string.ai_storage
         AiIssue.Sensitive -> R.string.ai_sensitive
-    }), issue != AiIssue.NoKey && issue != AiIssue.Interrupted)
+    }), issue != AiIssue.NoKey && issue != AiIssue.Cancelled)
 }
 
 @Composable
@@ -81,6 +87,7 @@ internal fun ServiceScreen(
         if (state.checkReply.isNotBlank()) Notice(state.checkReply)
         Tile {
             if (config.ready) Text(stringResource(R.string.key_connected), color = MaterialTheme.colorScheme.primary)
+            else if (config.hasKey) Notice(stringResource(R.string.chat_select_model))
             Caption(stringResource(R.string.key_warning))
             OutlinedTextField(
                 value = input, onValueChange = { if (it.length <= 512) input = it }, enabled = !state.busy,
@@ -89,23 +96,27 @@ internal fun ServiceScreen(
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
                 visualTransformation = PasswordVisualTransformation(),
             )
-            if (config.ready) Caption(stringResource(R.string.key_hold))
+            if (config.hasKey) Caption(stringResource(R.string.key_hold))
             StudyButton(stringResource(R.string.key_check), {
                 keyboard?.hide()
                 tutor.configure(input)
                 input = ""
-            }, Modifier.fillMaxWidth(), enabled = !state.busy && (input.isNotBlank() || config.ready))
+            }, Modifier.fillMaxWidth(), enabled = !state.busy && (input.isNotBlank() || config.hasKey))
         }
         Tile(inset = 0.dp, gap = 0.dp) {
             ActionRow(stringResource(R.string.service_model), { choosing = true }, Modifier.focusRequester(modelFocus),
-                detail = config.model.ifBlank { stringResource(R.string.service_waiting) }, icon = Glyph.Ai,
-                enabled = config.ready && !state.busy)
+                detail = config.model.ifBlank {
+                    stringResource(if (config.hasKey) R.string.effort_choose_model else R.string.service_waiting)
+                }, icon = Glyph.Ai,
+                enabled = config.hasKey && !state.busy)
         }
-        if (config.ready) {
+        if (config.hasKey) {
             Tile {
-                Caption(stringResource(R.string.test_note))
-                StudyButton(stringResource(R.string.test_connection), tutor::checkService,
-                    Modifier.fillMaxWidth(), enabled = !state.busy, primary = false)
+                if (config.ready) {
+                    Caption(stringResource(R.string.test_note))
+                    StudyButton(stringResource(R.string.test_connection), tutor::checkService,
+                        Modifier.fillMaxWidth(), enabled = !state.busy, primary = false)
+                }
                 StudyButton(stringResource(R.string.key_clear), { removing = true },
                     Modifier.fillMaxWidth().focusRequester(removeFocus), enabled = !state.busy, destructive = true)
             }
@@ -122,10 +133,10 @@ internal fun ServiceScreen(
         }
         Caption(stringResource(R.string.privacy_detail))
     }
-    if (choosing && config.ready) {
+    if (choosing && config.hasKey) {
         ModelSheet(config, state.busy, tutor::choose) { choosing = false }
     }
-    if (removing && config.ready) {
+    if (removing && config.hasKey) {
         WordNestSheet(stringResource(R.string.key_clear), LocalGlass.current, { removing = false }) {
             Text(stringResource(R.string.key_clear_note))
             StudyButton(stringResource(R.string.key_clear), {

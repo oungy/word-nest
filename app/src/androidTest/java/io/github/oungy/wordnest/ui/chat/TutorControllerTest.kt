@@ -1,5 +1,6 @@
 package io.github.oungy.wordnest.ui.chat
 
+import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.github.oungy.wordnest.data.local.study.StudyDatabase
@@ -8,6 +9,9 @@ import io.github.oungy.wordnest.data.wordpacks.OfflineDictionary
 import io.github.oungy.wordnest.data.remote.deepseek.*
 import io.github.oungy.wordnest.data.security.ApiKeyStore
 import io.github.oungy.wordnest.domain.chat.Prompt
+import io.github.oungy.wordnest.domain.chat.Effort
+import io.github.oungy.wordnest.domain.chat.ModelInfo
+import io.github.oungy.wordnest.domain.chat.TokenUsage
 import io.github.oungy.wordnest.domain.chat.wordContext
 import io.github.oungy.wordnest.domain.reading.localReadings
 import kotlinx.coroutines.*
@@ -38,6 +42,173 @@ class TutorControllerTest {
     }
 
     private suspend fun TutorController.idle(): TutorState = withTimeout(10_000) { state.first { !it.busy && !it.loadingReading } }
+
+    @Test fun singleUseEffortSurvivesNeitherSendNorCancellationButHistoryKeepsIt() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "effort-controller.db"
+        context.deleteDatabase(name)
+        val db = StudyDatabase.open(context, name)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val store = ApiKeyStore(context, "wordnest.test.effort")
+        val calls = mutableListOf<Effort>()
+        val prompts = mutableListOf<Prompt>()
+        val checks = mutableListOf<Boolean>()
+        var fail: AiIssue? = null
+        val service = object : TutorService {
+            override suspend fun models(key: String) = listOf("deepseek-flash", "unknown")
+            override suspend fun complete(
+                key: String, model: String, prompt: Prompt, reading: Boolean, onPart: (String) -> Unit,
+            ): String {
+                checks.add(reading)
+                return "Connection OK"
+            }
+
+            override suspend fun chat(
+                key: String, model: ModelInfo, prompt: Prompt, effort: Effort,
+                onThinking: () -> Unit, onUsage: (TokenUsage) -> Unit, onPart: (String) -> Unit,
+            ): String {
+                calls.add(effort)
+                prompts.add(prompt)
+                if (effort != Effort.Quick) onThinking()
+                if (calls.size == 1) awaitCancellation()
+                onPart("Hello")
+                onPart(" there")
+                onUsage(TokenUsage(104, 90, 2))
+                fail?.let { throw AiFailure(it) }
+                return "Hello there"
+            }
+        }
+        try {
+            store.clear()
+            val tutor = TutorController(scope, db, store, OfflineDictionary(context.assets, db.libraryDao()), service)
+            tutor.idle()
+            tutor.configure("synthetic-example-only")
+            tutor.idle()
+            tutor.selectEffort(Effort.Max)
+            tutor.checkService()
+            assertEquals(Effort.Max, tutor.idle().effort)
+            assertEquals(listOf(false), checks)
+            tutor.send("Explain book", true)
+            val active = withTimeout(8_000) { tutor.state.first { it.thinking } }
+            assertEquals(Effort.Max, active.activeEffort)
+            assertEquals(Effort.Quick, active.effort)
+            assertTrue(tutor.draft.value.isEmpty())
+            tutor.selectEffort(Effort.Low)
+            tutor.choose("unknown")
+            tutor.cancel()
+            val stopped = tutor.idle()
+            assertEquals(AiIssue.Cancelled, stopped.error)
+            assertEquals("deepseek-flash", stopped.service.model)
+            assertEquals(Effort.Quick, stopped.effort)
+            assertTrue(stopped.messages.single().answer.isEmpty())
+            assertFalse(stopped.messages.single().complete)
+            tutor.send("Explain book", true, detailed = true)
+            assertTrue(tutor.idle().messages.last().complete)
+            assertTrue(prompts.last().messages.first().text.contains("practice question"))
+            tutor.selectEffort(Effort.High)
+            tutor.send("Explain book", false)
+            val saved = tutor.idle().messages.last()
+            assertFalse(prompts.last().messages.first().text.contains("practice question"))
+            assertEquals("High", saved.effort)
+            assertEquals(104, saved.completionTokens)
+            assertEquals(90, saved.reasoningTokens)
+            assertEquals(2, saved.safetyTokens)
+            tutor.selectEffort(Effort.Low)
+            fail = AiIssue.Length
+            tutor.send("Explain book", true)
+            val cut = tutor.idle()
+            assertEquals(AiIssue.Length, cut.error)
+            assertEquals("Hello there", cut.messages.last().answer)
+            assertFalse(cut.messages.last().complete)
+            assertEquals(Effort.Quick, cut.effort)
+            assertEquals(listOf(Effort.Max, Effort.Quick, Effort.High, Effort.Low), calls)
+            val thread = cut.conversation!!.id
+            tutor.selectEffort(Effort.High)
+            tutor.newConversation()
+            assertEquals(Effort.Quick, tutor.state.value.effort)
+            tutor.openThread(thread)
+            assertEquals(cut.messages, tutor.idle().messages)
+            tutor.selectEffort(Effort.Max)
+            tutor.choose("unknown")
+            assertEquals(Effort.Quick, tutor.idle().effort)
+            tutor.selectEffort(Effort.Max)
+            assertEquals(Effort.Quick, tutor.state.value.effort)
+        } finally {
+            scope.cancel()
+            store.clear()
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test fun immediateStopAndASecondWindowCannotReuseStaleConsent() = runBlocking {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val name = "chat-windows.db"
+        context.deleteDatabase(name)
+        val db = StudyDatabase.open(context, name)
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+        val alias = "wordnest.test.windows"
+        val store = ApiKeyStore(context, alias)
+        val other = ApiKeyStore(context, alias)
+        val service = Service()
+        val models = listOf("deepseek-flash")
+        try {
+            store.clear()
+            store.replace("first-synthetic-secret", models)
+            val tutor = TutorController(scope, db, store, OfflineDictionary(context.assets, db.libraryDao()), service)
+            tutor.idle()
+            val question = "Where is the aisle?"
+            tutor.setQuestion(question)
+            tutor.selectEffort(Effort.Max)
+            db.withTransaction {
+                withContext(Dispatchers.Main) {
+                    tutor.send(question, true)
+                    tutor.cancel()
+                }
+            }
+            assertEquals(Effort.Quick, tutor.idle().effort)
+            assertEquals(question, tutor.question.value)
+            assertTrue(service.prompts.isEmpty())
+            tutor.clearServiceError()
+            assertEquals(AiIssue.Cancelled, tutor.state.value.error)
+            tutor.selectEffort(Effort.High)
+            other.replace("second-synthetic-secret", models)
+            tutor.send(question, true)
+            assertEquals(AiIssue.ServiceChanged, tutor.idle().error)
+            assertEquals(question, tutor.question.value)
+            assertEquals(Effort.Quick, tutor.state.value.effort)
+            assertTrue(service.prompts.isEmpty())
+            service.pause = true
+            tutor.send(question, true)
+            withTimeout(8_000) { tutor.draft.first { it.isNotEmpty() } }
+            tutor.cancel()
+            val thread = checkNotNull(tutor.idle().conversation)
+            tutor.setQuestion(question)
+            service.pause = false
+            tutor.send(question, true, retry = true)
+            assertTrue(tutor.idle().messages.last().complete)
+            assertEquals(question, tutor.question.value)
+            db.journal().deleteConversation(thread.id)
+            tutor.send(question, true, retry = true)
+            val closed = tutor.idle()
+            assertEquals(AiIssue.ThreadChanged, closed.error)
+            assertTrue(closed.messages.isEmpty())
+            assertNull(db.journal().conversation(thread.id))
+            assertEquals(2, service.prompts.size)
+            assertEquals(question, tutor.question.value)
+            tutor.selectEffort(Effort.High)
+            other.replace("third-synthetic-secret", listOf("another-model"))
+            tutor.refreshService()
+            val reset = withTimeout(8_000) { tutor.state.first { !it.service.ready } }
+            assertTrue(reset.service.hasKey)
+            assertEquals(Effort.Quick, reset.effort)
+        } finally {
+            scope.cancel()
+            store.clear()
+            db.close()
+            context.deleteDatabase(name)
+        }
+    }
 
     @Test fun isolatedKeyChatCancelRetryReadingAndOfflineReopen() = runBlocking {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -95,7 +266,7 @@ class TutorControllerTest {
             assertTrue(tutor.state.value.busy)
             tutor.closeReading()
             tutor.cancel()
-            assertEquals(AiIssue.Interrupted, tutor.idle().error)
+            assertEquals(AiIssue.Cancelled, tutor.idle().error)
             assertFalse(db.journal().messages(thread.id).last().complete)
             service.pause = false
             tutor.send("Again", true)

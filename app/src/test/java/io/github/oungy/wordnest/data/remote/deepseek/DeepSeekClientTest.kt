@@ -1,10 +1,13 @@
 package io.github.oungy.wordnest.data.remote.deepseek
 
+import io.github.oungy.wordnest.domain.chat.Effort
+import io.github.oungy.wordnest.domain.chat.ModelInfo
 import io.github.oungy.wordnest.domain.chat.Message
 import io.github.oungy.wordnest.domain.chat.Prompt
 import java.io.ByteArrayOutputStream
 import java.io.FilterInputStream
 import java.io.InputStream
+import java.io.IOException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.security.cert.Certificate
@@ -73,7 +76,7 @@ class DeepSeekClientTest {
     @Test fun rejectsBadKeyBeforeOpeningAndDoesNotReplayFailures() = runBlocking {
         var calls = 0
         for ((status, expected) in listOf(301 to AiIssue.Request, 401 to AiIssue.Auth,
-            402 to AiIssue.Balance, 429 to AiIssue.RateLimit, 503 to AiIssue.Busy, 200 to AiIssue.Timeout)) {
+            402 to AiIssue.Balance, 403 to AiIssue.Forbidden, 429 to AiIssue.RateLimit, 503 to AiIssue.Busy, 200 to AiIssue.Timeout)) {
             val previous = calls
             val client = DeepSeekClient { url ->
                 calls++
@@ -105,5 +108,110 @@ class DeepSeekClientTest {
         request.cancelAndJoin()
         assertTrue(request.isCancelled)
         assertTrue(connection.closed.await(2, TimeUnit.SECONDS))
+    }
+
+    @Test fun sendsTheSamePromptWithAnExplicitOneTimeEffortAndNoTools() = runBlocking {
+        val calls = mutableListOf<Connection>()
+        val answer = """data: {"choices":[{"delta":{"content":"reserve"},"finish_reason":"stop"}]}""" +
+            "\n\ndata: [DONE]\n\n"
+        val client = DeepSeekClient { url ->
+            Connection(url, 200) { answer.byteInputStream() }.also(calls::add)
+        }
+        val flash = ModelInfo("deepseek-flash")
+        val expected = listOf(null to 1024, "low" to 2048, "high" to 4096, "max" to 8192)
+        for ((index, effort) in Effort.entries.withIndex()) {
+            val result = client.chat(key, flash, prompt, effort, { fail() }, { fail() }, {})
+            assertEquals("reserve", result)
+            val call = calls.last()
+            val json = strictObject(call.output.toString("UTF-8"))
+            assertEquals(flash.id, json.text("model"))
+            assertEquals(prompt.messages.first().text, json["messages"].asJsonArray.single().asJsonObject.text("content"))
+            assertTrue(json["stream"].asBoolean)
+            assertFalse(json.has("tools") || json.has("response_format") || json.has("reasoning_content"))
+            val (wire, budget) = expected[index]
+            assertEquals(budget, json["max_tokens"].asInt)
+            assertEquals(wire, json.text("reasoning_effort"))
+            assertEquals(wire != null, json.has("reasoning_effort"))
+            assertEquals(if (wire == null) "disabled" else "enabled", json["thinking"].asJsonObject.text("type"))
+            assertEquals(listOf(45000, 60000, 90000, 120000)[index], call.readTimeout)
+        }
+        assertEquals(4, calls.size)
+        val rejected = runCatching {
+            client.chat(key, flash.copy(supported = setOf(Effort.Quick)), prompt, Effort.High, {}, {}, {})
+        }.exceptionOrNull()
+        assertEquals(AiIssue.Request, (rejected as AiFailure).issue)
+        assertEquals(4, calls.size)
+    }
+
+    @Test fun readingAndConnectionChecksRespectAccountLimitsWithoutEnablingThinking() = runBlocking {
+        val calls = mutableListOf<Connection>()
+        val answer = """data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}""" +
+            "\n\ndata: [DONE]\n\n"
+        val client: TutorService = DeepSeekClient { url ->
+            Connection(url, 200) { answer.byteInputStream() }.also(calls::add)
+        }
+        for (cap in listOf(512, 1400, 2500, null)) {
+            val model = ModelInfo("deepseek-flash", maxOutputTokens = cap)
+            for (reading in listOf(false, true)) {
+                if (reading) client.complete(key, model, prompt, reading = true)
+                else client.complete(key, model, prompt)
+                val json = strictObject(calls.last().output.toString("UTF-8"))
+                val ceiling = if (reading) 1800 else 1024
+                assertEquals(minOf(ceiling, cap ?: ceiling), json["max_tokens"].asInt)
+                assertEquals("disabled", json["thinking"].asJsonObject.text("type"))
+                assertFalse(json.has("reasoning_effort"))
+                assertEquals(reading, json.has("response_format"))
+            }
+        }
+        assertEquals(8, calls.size)
+    }
+
+    @Test fun streamLossAndHardByteLimitNeverProduceACompleteAnswer() = runBlocking {
+        for (issue in listOf(AiIssue.Length, AiIssue.Interrupted)) {
+            val client = DeepSeekClient { url ->
+                Connection(url, 200) {
+                    if (issue == AiIssue.Length) (":" + "a".repeat(999) + "\n").repeat(4000).byteInputStream()
+                    else object : InputStream() {
+                        override fun read(): Int = throw IOException("private stream error")
+                    }
+                }
+            }
+            val error = runCatching {
+                client.chat(key, ModelInfo("deepseek-flash"), prompt, Effort.Max, {}, {}, {})
+            }.exceptionOrNull() as AiFailure
+            assertEquals(issue, error.issue)
+            assertNull(error.message)
+            assertNull(error.cause)
+        }
+    }
+
+    @Test fun cancellingWhileThinkingClosesTheSocketBeforeAnyAnswer() = runBlocking {
+        val thinking = CompletableDeferred<Unit>()
+        val connection = CompletableDeferred<Connection>()
+        val events = mutableListOf<String>()
+        val fragment = """data: {"choices":[{"delta":{"reasoning_content":"private"}}]}""" + "\n\n"
+        val client = DeepSeekClient { url ->
+            lateinit var call: Connection
+            call = Connection(url, 200) {
+                connection.complete(call)
+                object : FilterInputStream(fragment.byteInputStream()) {
+                    override fun read(b: ByteArray, off: Int, len: Int): Int {
+                        val n = super.read(b, off, len)
+                        if (n == -1) check(call.closed.await(3, TimeUnit.SECONDS))
+                        return n
+                    }
+                }
+            }
+            call
+        }
+        val request = launch {
+            client.chat(key, ModelInfo("deepseek-v4-pro"), prompt, Effort.High,
+                { thinking.complete(Unit) }, {}, events::add)
+        }
+        withTimeout(3000) { thinking.await() }
+        request.cancelAndJoin()
+        assertTrue(connection.await().closed.await(2, TimeUnit.SECONDS))
+        assertTrue(request.isCancelled)
+        assertTrue(events.isEmpty())
     }
 }

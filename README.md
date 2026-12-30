@@ -42,7 +42,7 @@
 
 </details>
 
-> **本地体验进展**　1.0.5（14）在[跨日复习](docs/superpowers/plans/2026-12-18-learning-2.md)上加入[日内巩固](docs/superpowers/plans/2026-12-30-learning-3.md)。想不起来的词可以隔几题再练，答对后明天照常复习。备份可读格式 1–5，新写格式 5。下方下载与截图仍对应正式版 1.0.3。
+> **本地体验进展**　1.0.6（15）包含[跨日复习](docs/superpowers/plans/2026-12-18-learning-2.md)、[日内巩固](docs/superpowers/plans/2026-12-30-learning-3.md)和[问答思考档位](docs/superpowers/plans/2026-12-30-learning-4a.md)。没想起来的词可以隔几题再练，明天照常复习。问答按需深入，下一题恢复快速。备份可读格式 1–5，新写格式 5。下方下载与截图仍对应正式版 1.0.3。
 
 ## 1.0.3 有哪些变化
 

@@ -1,10 +1,10 @@
 # 拾词 WordNest · 学习与 AI 问答迭代规划
 
-2026 年 12 月 18 日　·　第二版　·　问题复现基线为 1.0.2（11，`d2de158`），1C 正式版为 1.0.3（12），第 2 阶段体验版为 1.0.4（13），第 3 阶段为 1.0.5（14）
+2026 年 12 月 18 日　·　第二版　·　问题复现基线为 1.0.2（11，`d2de158`），1C 正式版为 1.0.3（12），第 2 阶段体验版为 1.0.4（13），第 3 阶段为 1.0.5（14），第 4A 阶段为 1.0.6（15）
 
 [体验问答排版](../../../design/tutor-preview.html)　·　[查看原学习方案](2026-12-17-learning-experience-design.md)　·　[查看当前产品规则](../../product-design.md)
 
-**先让问答界面稳定，再把学习闭环做好，最后扩展 AI。** 你已认可 1B 的方向，并选定跨日复习和日内巩固都排在 AI 能力扩展之前。本版替换上一版的交付顺序，保留其中关于目标、换书、复习和巩固的约定。1C 问答界面、第 2 阶段跨日复习和第 3 阶段日内巩固已在 Android 实现。推理档位和网页检索仍为规划。
+**先让问答界面稳定，再把学习闭环做好，最后扩展 AI。** 你已认可 1B 的方向，并选定跨日复习和日内巩固都排在 AI 能力扩展之前。本版替换上一版的交付顺序，保留其中关于目标、换书、复习和巩固的约定。1C 问答界面、第 2 阶段跨日复习和第 3 阶段日内巩固已在 Android 实现。[单次思考档位](../plans/2026-12-30-learning-4a.md)已在本地体验版实现，实际账户未联调。接下来是 4B 联网查证和 4C 整体验收。
 
 ## 一览
 
@@ -25,10 +25,10 @@
 
 ### 接入路径
 
-1. **配置**　在「问答 → 右上角设置 → 验证并获取模型」中，手机直连 `https://api.deepseek.com/models`。列表来自用户账户。保留仍可用的选择，否则优先名称含 flash 的条目。Key 通过 Android Keystore 中的密钥加密后留在本机。问答和生成阅读共用所选模型。见 [配置入口](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/ServiceScreen.kt#L93)、[校验与选择](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt#L99)、[本地保存](../../../app/src/main/java/io/github/oungy/wordnest/data/security/ApiKeyStore.kt#L35)。
-2. **组织输入**　[发送](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt#L149)会调用 [chatPrompt](../../../app/src/main/java/io/github/oungy/wordnest/domain/chat/ChatContext.kt#L21)，组合英语老师指令、主动选中的参考内容、近期完整问答和这次问题。可自由提问，也可带 1–12 个词或文章上下文。问题最多 2,000 个字符，参考最多 6,000 个字符，按 14,000 字符预算保留最多 8 轮完整历史。旧问答仍可本地查看，中断的回答不随下次发送。
-3. **请求模型**　[DeepSeekClient](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/DeepSeekClient.kt#L64) 直接向 `POST /chat/completions` 发 HTTPS 请求，无拾词中转服务。问答输出上限 1,024 tokens，生成阅读为 1,800 并要求 JSON。两者都发送 `thinking.type = disabled`，均未声明 `tools`，没有网页搜索或读链接流程。
-4. **流式显示**　[解析器](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/DeepSeekClient.kt#L80)逐段读取 `delta.content`，结束原因为 `stop` 并收到 `[DONE]` 才认定完整。[Exchange](../../../app/src/main/java/io/github/oungy/wordnest/data/local/study/JournalDao.kt#L38) 保存问题、回答、使用的模型和完成状态。现有「正在等待回复」只表明正文还没到。聊天和 Key 不进入学习备份。
+1. **配置**　在「问答 → 右上角设置 → 验证并获取模型」中，手机直连 `https://api.deepseek.com/models`。列表来自用户账户。首次配置优先选择名称含 flash 的条目。刷新时保留仍可用的选择，原模型下架时请用户重选。Key 通过 Android Keystore 中的密钥加密后留在本机。问答和生成阅读共用所选模型。见 [配置入口](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/ServiceScreen.kt)、[校验与选择](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt)、[本地保存](../../../app/src/main/java/io/github/oungy/wordnest/data/security/ApiKeyStore.kt)。
+2. **组织输入**　[发送](../../../app/src/main/java/io/github/oungy/wordnest/ui/chat/TutorController.kt)会调用 [chatPrompt](../../../app/src/main/java/io/github/oungy/wordnest/domain/chat/ChatContext.kt#L21)，组合英语老师指令、主动选中的参考内容、近期完整问答和这次问题。可自由提问，也可带 1–12 个词或文章上下文。问题最多 2,000 个字符，参考最多 6,000 个字符，按 14,000 字符预算保留最多 8 轮完整历史。旧问答仍可本地查看，中断的回答不随下次发送。
+3. **请求模型**　[DeepSeekClient](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/DeepSeekClient.kt) 直接向 `POST /chat/completions` 发 HTTPS 请求，无拾词中转服务。问答按四档分别设置 1,024、2,048、4,096、8,192 tokens 上限，生成阅读为 1,800 并要求 JSON，受模型返回的上限约束。快速、测试和阅读关闭思考。均未声明 `tools`，没有网页搜索或读链接流程。
+4. **流式显示**　[解析器](../../../app/src/main/java/io/github/oungy/wordnest/data/remote/deepseek/ChatProtocol.kt)逐段读取 `delta.content`，结束原因为 `stop` 并收到 `[DONE]` 才认定完整。[Exchange](../../../app/src/main/java/io/github/oungy/wordnest/data/local/study/JournalDao.kt) 保存问题、回答、使用的模型、档位、可用的输出统计和完成状态。收到推理信号才切换到「正在思考」，只保存正文。聊天和 Key 不进入学习备份。
 
 「展开讲解」会改变[给模型的文字要求](../../../app/src/main/java/io/github/oungy/wordnest/domain/chat/ChatContext.kt#L26)，请它酌情加入搭配、例句和练习。**回答写多长、推理用多少精力、是否允许查网页，是三个可以分别选择的维度。** 比如一道易混语法题可以深入思考后只给一句结论。
 
@@ -111,7 +111,7 @@ Android 16（API 36）只读模拟器，AOSP LatinIME，三键系统导航，420
 | 深入 | 拆长难句，比较几种译法 | `enabled`，`reasoning_effort = high` |
 | 最高 | 多个语境下反复辨析复杂歧义 | `enabled`，`reasoning_effort = max`，提示可能更慢、用量更高 |
 
-以上按 2026-12-18 的 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)和[模型说明](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)设计。开工前复核最新契约。`/models` 只提供账户可用 ID，结合已确认的能力表决定哪些档位可用。对未知模型显示限制，保留普通问答，禁止静默切模型、提高档位或自动付费重试。
+以上按 2026-12-18 的 [DeepSeek 思考模式](https://api-docs.deepseek.com/zh-cn/guides/thinking_mode/)和[模型说明](https://api-docs.deepseek.com/zh-cn/quick_start/pricing/)设计。2026-12-30 开工时重新核对[模型列表](https://api-docs.deepseek.com/zh-cn/api/list-models/)，`/models` 还可能提供 `effort.supported_levels` 和 `max_output_tokens`。已知模型按账户能力收窄，只有 ID 的旧缓存使用兼容表。对未知模型显示限制，保留普通问答，禁止静默切模型、提高档位或自动付费重试。
 
 1. **发送前**　锁定本轮模型、档位、上下文和详略偏好。允许取消选择。对话已有回复不跟着新设置改标签。失败重试明确展示将使用的配置，保留问题，只有用户主动确认后才再次请求。
 2. **等待时**　用「等待回复」「正在思考」「正在回答」描述可确认的状态，全程能停止。区分推理片段与最终正文，只显示和保存正文，原始推理不写入日志、历史或备份。不能只翻转 `disabled` 就宣布完成。
