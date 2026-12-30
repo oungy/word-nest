@@ -14,7 +14,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/oungy/word-nest/releases/latest"><strong>下载 Android 版 · 1.0.3</strong></a>
+  <a href="https://github.com/oungy/word-nest/releases/latest"><strong>下载 Android 版 · 1.0.9</strong></a>
   &nbsp; · &nbsp; <a href="#第一次使用">第一次使用</a>
   &nbsp; · &nbsp; <a href="#导入自己的词书">导入词书</a>
   &nbsp; · &nbsp; <a href="#从自用版迁移">旧版迁移</a>
@@ -26,41 +26,46 @@
   <a href="docs/images/word.png"><img src="docs/images/word.png" width="31%" alt="学习卡，sour 的双语例句和固定评分按钮"></a>&nbsp;
   <a href="docs/images/reading.png"><img src="docs/images/reading.png" width="31%" alt="阅读，The Quiet Carriage 中的目标词高亮"></a>
 </p>
-<p align="center"><sub>1.0.3 正式版截图　 · 　今日计划　 · 　单词卡片　 · 　语境阅读</sub></p>
+<p align="center"><sub>1.0.9 界面截图　 · 　今日计划　 · 　单词卡片　 · 　语境阅读</sub></p>
 
 <details>
-<summary><strong>再看看词书、深色模式和问答</strong></summary>
+<summary><strong>更多截图 · 巩固与复习、词书、问答和深色模式</strong></summary>
 
 <p align="center">
-  <a href="docs/images/library.png"><img src="docs/images/library.png" width="31%" alt="在大学分类浏览 B1、B2、C1 词书"></a>&nbsp;
-  <a href="docs/images/night.png"><img src="docs/images/night.png" width="31%" alt="深色模式下的今日页"></a>&nbsp;
-  <a href="docs/images/tutor.png"><img src="docs/images/tutor.png" width="31%" alt="把刚学过的词带进问答，发送前可检查上下文"></a>
+  <a href="docs/images/drill.png"><img src="docs/images/drill.png" width="31%" alt="日内巩固，在四个选项中辨认 sour 的释义"></a>&nbsp;
+  <a href="docs/images/forecast.png"><img src="docs/images/forecast.png" width="31%" alt="复习安排，未来七天的预计词量和评分说明"></a>&nbsp;
+  <a href="docs/images/library.png"><img src="docs/images/library.png" width="31%" alt="在大学分类浏览 B1、B2 和 C1，已选中 B1"></a>
 </p>
+<p align="center"><sub>日内巩固　 · 　七天复习安排　 · 　选择词书</sub></p>
 
-以上截图来自 Android 16 模拟器上的 1.0.3 正式包，点击可放大。问答示例展示发送前的页面，没有调用模型。
+<p align="center">
+  <a href="docs/images/tutor.png"><img src="docs/images/tutor.png" width="31%" alt="从词卡带入 sour，发送前可查看上下文和问题"></a>&nbsp;
+  <a href="docs/images/night.png"><img src="docs/images/night.png" width="31%" alt="深色模式的今日页，学习进度和待巩固入口"></a>&nbsp;
+  <a href="docs/images/style.png"><img src="docs/images/style.png" width="31%" alt="在显示设置中预览主题、强调色和阅读字号"></a>
+</p>
+<p align="center"><sub>带词提问　 · 　深色模式　 · 　外观设置</sub></p>
+
+截图来自 Android 16 模拟器上的 WordNest 1.0.9，点击可放大。问答页展示发送前的草稿，未调用模型。
 
 </details>
 
-> **本地体验进展**　1.0.9（18）采用[蓝白翻页图标和新版界面](docs/superpowers/plans/2026-12-30-interface-109.md)。从今日看学习进度，拼写时直接检查答案，在阅读页切换已保存文章和离线短文。问答可展开重试原文并单独授权这一次搜索。顶部图标对应本地体验版，公开下载和截图仍对应正式版 1.0.3。
->
-> 此前已加入[跨日复习](docs/superpowers/plans/2026-12-18-learning-2.md)、[日内巩固](docs/superpowers/plans/2026-12-30-learning-3.md)、[联网查证与引用](docs/superpowers/plans/2026-12-30-learning-4b.md)和[草稿保护](docs/superpowers/plans/2026-12-30-learning-4c.md)。备份可读格式 1–5，新写格式 5，需在 1.0.5 或更高版本恢复。
+## 主要功能
 
-## 1.0.3 有哪些变化
+- **按自己的节奏学词。** 从 A1–C2 六册分级词书中选书，也可以导入个人词表。每日目标随改随生效，达标后可以休息或继续学。
+- **分开练习记不牢的词。** 当天通过辨义和遮词回想再练一遍。跨日复习由本机的 FSRS-6 算法排期，在「复习安排」可以查看未来七天的预计词量。
+- **在文章里查用法。** 打开内置双语短文或分享自己的英文材料，点词查看释义、搭配和例句。收藏、笔记和个人词本都保存在本机。
+- **带着上下文提问。** 可选接入 DeepSeek，比较近义词或用目标词生成短文。问答会记住思考档位，支持搜索的模型还可按次联网查证、查看引用来源。
 
-- **学习节奏由你决定。** 每日目标修改后立即生效。完成目标时会提示休息，也可以继续学。查看释义和评分按钮始终留在词卡底部。
-- **更容易找到合适的词书。** 「全部」展示六册分级书和个人导入书。「大学」推荐 B1、B2、C1，沿用同一份进度。新装使用黑白底色与蓝色强调色，升级保留已有外观偏好。
-- **问答留出更多阅读空间。** 从页头切换模型，输入框下单独显示核对提醒。收起键盘时四个导航入口随键盘退下出现。从词卡和文章临时提问后可以回到之前的位置。
-
-[完整更新记录](CHANGELOG.md) · [使用指南](docs/self-use.md)
+[1.0.9 发行说明](https://github.com/oungy/word-nest/releases/tag/v1.0.9) · [完整更新记录](CHANGELOG.md) · [使用指南](docs/self-use.md)
 
 ## 安装
 
-[**下载 WordNest 1.0.3 **](https://github.com/oungy/word-nest/releases/download/v1.0.3/WordNest-1.0.3-android-universal.apk)　·　[校验清单](https://github.com/oungy/word-nest/releases/download/v1.0.3/SHA256SUMS.txt)　·　[所有发行版](https://github.com/oungy/word-nest/releases)
+**[下载 WordNest 1.0.9](https://github.com/oungy/word-nest/releases/download/v1.0.9/WordNest-1.0.9-android-universal.apk)**　·　[SHA-256 校验清单](https://github.com/oungy/word-nest/releases/download/v1.0.9/SHA256SUMS.txt)　·　[所有发行版](https://github.com/oungy/word-nest/releases)
 
 Android 8.0 及以上可用，手机和平板使用同一份 APK。
 
 - **新用户**　安装后就能选书、背词和阅读，无需注册账户，也无需配置 API Key。
-- **升级正式版**　1.0.0、1.0.1 和 1.0.2 均可直接覆盖。保留原应用，打开安装包点「更新」即可。建议事先导出学习备份。若之前只选择了已下架的小词书，请在升级后重新选书。收藏、笔记与旧词复习仍保留。
+- **升级正式版**　从 1.0.0、1.0.3 或同签名的中间版本升级时，先导出学习备份，再直接安装并选择「更新」。无需卸载，原有进度和到期日会保留。若之前只选择了已下架的小词书，请在升级后重新选书。收藏、笔记与旧词复习仍保留。
 - **用过 alpha、beta 或 personal 版**　正式版采用独立签名和安装标识，可以与旧版并存。请先看[迁移步骤](#从自用版迁移)。
 
 <details>
@@ -69,7 +74,7 @@ Android 8.0 及以上可用，手机和平板使用同一份 APK。
 同一版本的附件中提供 `SHA256SUMS.txt`。在下载目录用 PowerShell 执行以下命令，将结果与清单中对应文件比较。
 
 ```powershell
-Get-FileHash .\WordNest-1.0.3-android-universal.apk -Algorithm SHA256
+Get-FileHash .\WordNest-1.0.9-android-universal.apk -Algorithm SHA256
 ```
 
 安装了 Android SDK Build Tools 时，可以进一步执行 `apksigner verify --print-certs 文件名.apk` 核对签名证书。
@@ -84,7 +89,7 @@ Get-FileHash .\WordNest-1.0.3-android-universal.apk -Algorithm SHA256
 
 ## 第一次使用
 
-**从五个词开始。** 在「今日 → 选择词书」选一本适合自己的分级书。也可以在「词本 → 浏览词书 → 大学」预览 B1、B2、C1，选择「加入在学」。这些分级练习与「全部」里的同一册共用进度。新装不预选书。
+**从五个词开始。** 在「今日 → 选择词书」选一本适合自己的分级书。也可以在「词本 → 选择词书 → 大学」勾选 B1、B2 或 C1，点「完成」。这些分级练习与「全部」里的同一册共用进度。新装不预选书。
 
 多本书共享每天 5 个新词的默认目标，可改为 1–200 个，立即生效。达标后可以继续学。中途换书，先完成已排词，再从新选书中取词。
 
@@ -92,7 +97,10 @@ Get-FileHash .\WordNest-1.0.3-android-universal.apk -Algorithm SHA256
 
 > Can we **postpone** the meeting until everyone has read the proposal?
 
-揭晓释义后，按「不认识」「模糊」或「记得」自评。复习时第一档显示「忘记」。评分按钮固定在底部，临时退出后可以接着学。「拼写加练」不会改变复习日期。
+揭晓释义后，按「不认识」「模糊」或「记得」自评。复习时第一档显示「忘记」。评分按钮固定在底部，临时退出后可以接着学。
+
+- **今天怎么练？** 没想起来或看过例句提示的词会进入「待巩固」。先从四个选项里辨义，再看释义回想英文。巩固和拼写加练都不重复计入目标，也不改变复习日期。
+- **明天复习什么？** 初学时不认识、模糊或借助提示的词，明天会和到期旧词一起复习。独立想对并选择「记得」的新词至少隔两天再见。之后的间隔随实际表现调整。
 
 **在阅读里继续遇见它。** 可以从七篇内置双语短文开始，也可以粘贴自己的文章。在其他支持文本分享的 Android 应用里选中英文，发送给拾词即可查词或预览短文。正文支持点词查义、朗读、目标词高亮和折叠译文。
 
@@ -132,8 +140,8 @@ telescope,望远镜,We looked at the moon through a telescope.,我们用望远�
 
 联网功能完全可选。在「问答」页头点「配置 DeepSeek」，或进入「设置 → DeepSeek」，填入自己的 API Key，点「验证并获取模型」。请求直接发往 [DeepSeek 官方接口](https://api-docs.deepseek.com/zh-cn/)，可能产生费用。
 
-**切换模型**　点「问答」下方的模型名或「查看模型」，可查看完整名称并选择。新选择用于接下来的问答、重试和生成阅读。旧消息保留当时使用的模型。输入框下方单独显示核对提醒。收起键盘时，输入框随键盘回落，四个导航入口从键盘后露出。
-
+- **模型与思考**　点问答页头的模型名，按模型能力选择快速、轻度、深入或最高。切换会话或重启后仍保留偏好。模型不支持时暂用快速。
+- **按次联网查证**　账号提供 Flash（`deepseek-flash`）时，选中它并勾选「本次允许搜索」。是否实际搜索由服务决定。收到有效引用后，点正文编号或「查看来源」核对原文。追问和重试都需重新授权，搜索可能增加用量。
 - **问用法**　在词卡点「问问这个词」，或在「问答」选词。比如问「postpone 和 put off 在工作邮件中有什么区别？」可以继续追问、停止生成或从本机会话历史重开。
 - **生成短文**　在「阅读」选 1–12 个目标词、难度和主题。保存的文章可以离线重读，阅读页会标出实际覆盖的词和遗漏的词。
 - **控制发出的内容**　发送前可检查所选上下文。主动调用服务时，所选的词或文章、问题和必要的近期对话可能发送给 DeepSeek。请避免提交敏感材料。AI 输出可能出错，请核对重要释义。
@@ -142,7 +150,7 @@ telescope,望远镜,We looked at the moon through a telescope.,我们用望远�
 
 ## 备份与迁移
 
-在「设置 → 备份与恢复」导出学习备份。1.0.3 可读格式 1–3，导出的格式 3 需用 1.0.2 或更高版本恢复。备份是**明文 JSON**，包含个人词书、学习进度、词本、收藏、笔记和阅读文章。请保存在可信位置，不要提交到公开仓库或 Issue。
+在「设置 → 备份与恢复」导出学习备份。1.0.9 可读取格式 1–5，**新导出的格式 5 需要 1.0.5 或更高版本恢复**。建议保留升级前的备份。备份是**明文 JSON**，包含个人词书、学习进度、词本、收藏、笔记和阅读文章，不含聊天、引用来源、API Key 和设备偏好。请保存在可信位置，不要提交到公开仓库或 Issue。
 
 ### 从自用版迁移
 
@@ -162,7 +170,7 @@ python3 tools/prepare_atlas.py --check
 
 Windows PowerShell 使用 `python` 和 `.\gradlew.bat`。开发包输出在 `app/build/outputs/apk/debug/`。正式版打包、签名验证和设备测试见[开发指南](docs/development.md)。
 
-后续安排见[学习与 AI 问答迭代规划](docs/superpowers/specs/2026-12-18-learning-and-ai-roadmap.md)。[问答布局示意](design/tutor-preview.html)可在本地浏览器中打开，使用固定示例，不会请求 DeepSeek。
+设计背景见[学习与 AI 问答迭代规划](docs/superpowers/specs/2026-12-18-learning-and-ai-roadmap.md)。[问答布局示意](design/tutor-preview.html)可在本地浏览器中打开，使用固定示例，不会请求 DeepSeek。
 
 [架构与版本](docs/architecture-and-releases.md) · [界面规范](docs/design-system.md) · [贡献指南](CONTRIBUTING.md) · [反馈问题](https://github.com/oungy/word-nest/issues/new/choose)
 
